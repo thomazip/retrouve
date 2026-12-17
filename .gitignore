@@ -8,3 +8,9 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Impeccable: material de trabalho
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/questions/
+.impeccable/direction-round.json

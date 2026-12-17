@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 from . import model
-from .busca import vectors, lock, search, similar, meta, detail, path_of
+from .busca import vectors, lock, search, similar, meta, detail, path_of, rediscover
 from .config import THUMBS, PORT, RAW_EXTENSIONS
 
 warnings.filterwarnings("ignore")
@@ -72,6 +72,8 @@ class Handler(BaseHTTPRequestHandler):
         if parts[0] == "full":
             res = full_image(int(parts[1]))
             return self.send(*res, cache=True) if res else self.json({}, 404)
+        if u.path == "/api/rediscover":
+            return self.json(rediscover(q.get("skip")))
         if u.path == "/api/meta":
             return self.json(meta())
         if u.path == "/api/search":
