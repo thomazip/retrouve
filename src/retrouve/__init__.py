@@ -1,0 +1,18 @@
+"""Retrouve: reencontra as suas fotos. Uso: retrouve index [--amostra N] | retrouve serve"""
+import argparse
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="retrouve", description="Reencontra as suas fotos.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    i = sub.add_parser("index", help="indexa a biblioteca (retoma de onde parou)")
+    i.add_argument("--amostra", type=int, help="indexa só N fotos sorteadas (teste)")
+    i.add_argument("--limite", type=int, help="indexa no máximo N fotos nesta rodada")
+    sub.add_parser("serve", help="abre a interface de busca")
+    a = ap.parse_args()
+    if a.cmd == "index":
+        from .indexer import index
+        index(sample=a.amostra, limit=a.limite)
+    else:
+        from .server import serve
+        serve()
