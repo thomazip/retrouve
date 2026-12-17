@@ -1,4 +1,9 @@
 """SigLIP 2: embeddings de imagem e de texto, no mesmo espaço."""
+import os
+
+# O modelo já está no cache: não consulta a internet ao carregar (mais rápido e privado).
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
 import numpy as np
 import torch
 from transformers import AutoModel, AutoProcessor

@@ -23,7 +23,18 @@ cd ~/Projetos/retrouve
 uv run retrouve index              # indexa o que for novo ou mudou (retoma de onde parou)
 uv run retrouve index --amostra 50 # teste com 50 fotos sorteadas
 uv run retrouve serve              # abre a interface em http://localhost:8790
+uv run retrouve mcp                # servidor MCP (o Claude chama sozinho)
 ```
+
+### MCP (buscar conversando com o Claude)
+
+Instalado no Claude Code com:
+
+```bash
+claude mcp add retrouve --scope user -- uv --directory ~/Projetos/retrouve run retrouve mcp
+```
+
+Ferramentas: `buscar_fotos`, `fotos_parecidas`, `detalhes_da_foto`, `resumo_da_biblioteca`, `mostrar_no_finder`, `abrir_no_retrouve`. Elas devolvem **só texto** (data, pasta, câmera, caminho e link `http://localhost:8790/?foto=ID`): nenhuma imagem é enviada ao Claude.
 
 A indexação salva a cada lote de 16 fotos: dá para interromper (Ctrl+C) e rodar de novo depois.
 
@@ -43,14 +54,15 @@ Apagar essa pasta só apaga o índice; as fotos continuam intactas. O modelo Sig
 | `src/retrouve/indexer.py` | varre a biblioteca, lê EXIF, gera miniatura, tags e embedding |
 | `src/retrouve/vision.py` | Apple Vision (tags e rostos) |
 | `src/retrouve/model.py` | SigLIP 2 (imagem e texto) |
-| `src/retrouve/server.py` | servidor local (só `127.0.0.1`) e API de busca |
-| `src/retrouve/ui/index.html` | a interface |
+| `src/retrouve/busca.py` | busca no índice (usada pela interface e pelo MCP) |
+| `src/retrouve/server.py` | servidor local (só `127.0.0.1`) |
+| `src/retrouve/mcp_server.py` | servidor MCP |
+| `src/retrouve/ui/index.html` | a interface (tema claro, papel washi, grão; fontes Shippori Mincho, Zen Kaku Gothic New e Courier Prime em `ui/fonts`) |
 
 ## Próximas fases
 
 - Rostos com nome (agrupar e nomear pessoas)
 - Vídeos (frames adaptativos, colagem e análise)
 - Local inferido (fotos sem GPS herdam o local de fotos do celular no mesmo dia)
-- Servidor **MCP** para buscar conversando com o Claude
 - Coleção **"Pessoal"** separada, com o Fotos da Apple (desligada por padrão, sem prints)
 - Arquivo e backup 3-2-1 com HD externo
