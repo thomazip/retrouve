@@ -1,5 +1,5 @@
 """Servidor local da interface (só em 127.0.0.1). Lê o índice; nunca altera as fotos."""
-import io, json, subprocess, threading, warnings, logging
+import io, json, os, subprocess, threading, time, warnings, logging
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -137,6 +137,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send(json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8", code)
 
     def do_GET(self):
+        global last_hit
+        last_hit = time.time()
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         parts = u.path.strip("/").split("/")
@@ -179,10 +181,21 @@ class Handler(BaseHTTPRequestHandler):
         self.json({"erro": "não encontrado"}, 404)
 
 
-def serve():
+last_hit = time.time()
+
+
+def serve(idle_minutes: int | None = None):
     print("Carregando o modelo de busca…", flush=True)
     model.load(); vectors()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    if idle_minutes:
+        # Fecha sozinho depois de um tempo sem uso, para não ocupar memória à toa.
+        def watchdog():
+            while time.time() - last_hit < idle_minutes * 60:
+                time.sleep(30)
+            print("Sem uso há um tempo: fechando.", flush=True)
+            os._exit(0)
+        threading.Thread(target=watchdog, daemon=True).start()
     print(f"Retrouve aberto em http://localhost:{PORT}  (Ctrl+C para fechar)", flush=True)
     try:
         srv.serve_forever()
