@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retrouve · opção B</title>
+<link rel="stylesheet" href="/fonts/fonts-b.css">
+<style>
+  :root {
+    --bone: #ECE8DF;
+    --bone-2: #E0DACD;
+    --ink: #1C1B19;
+    --ink-2: #57534B;
+    --red: #CF3A22;
+    --serif: "Instrument Serif", "Times New Roman", serif;
+    --sans: "Instrument Sans", -apple-system, sans-serif;
+    --jp: "Zen Old Mincho", "Hiragino Mincho ProN", serif;
+    --ease: cubic-bezier(.16, 1, .3, 1);
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bone); }
+  body { margin: 0; color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--red); color: var(--bone); }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50; opacity: .22; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .09 0 0 0 0 .08 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .wrap { max-width: 1480px; margin: 0 auto; padding: 0 48px; }
+  .lab { font: 500 10.5px/1.4 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+  .jp { font-family: var(--jp); letter-spacing: .06em; }
+
+  header { display: grid; grid-template-columns: 1fr 300px; gap: 40px; padding-top: 30px; align-items: end; }
+  .mark { font: 400 clamp(90px, 13vw, 196px)/.8 var(--serif); color: var(--red); letter-spacing: -.035em; margin: 0; display: flex; align-items: flex-end; gap: 28px; }
+  .mark span { display: inline-block; animation: up 1.1s var(--ease) both; }
+  .mark .jp { font-size: 30px; line-height: 1; color: var(--ink); letter-spacing: .2em; padding-bottom: 14px; writing-mode: vertical-rl; animation-delay: .25s; }
+  @keyframes up { from { opacity: 0; transform: translateY(40%); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+  .about { padding-bottom: 12px; color: var(--ink-2); font-size: 13px; }
+  .about p { margin: 0 0 10px; }
+  .about .jp { font-size: 12px; }
+
+  .find { margin-top: 34px; display: grid; grid-template-columns: 120px 1fr; align-items: baseline; border-top: 1px solid var(--ink); padding-top: 10px; }
+  .find input { background: none; border: 0; outline: 0; font: italic 400 32px var(--serif); color: var(--ink); caret-color: var(--red); padding: 0 0 6px; }
+  .find input::placeholder { color: #8B867B; }
+
+  .redisc { display: grid; grid-template-columns: 7fr 5fr; gap: 22px; margin-top: 44px; }
+  .ph { overflow: hidden; border-radius: 6px; background: var(--bone-2); }
+  .ph img { display: block; width: 100%; height: 100%; object-fit: cover; animation: focus 1.6s var(--ease) both; transition: transform 1.2s var(--ease); }
+  .ph:hover img { transform: scale(1.025); }
+  @keyframes focus { from { filter: blur(14px) saturate(.4); opacity: .3; } to { filter: none; opacity: 1; } }
+  .big { height: 640px; }
+  .side { display: grid; grid-template-rows: auto 1fr; gap: 22px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .pair .ph { height: 300px; }
+  .text { display: flex; flex-direction: column; justify-content: space-between; padding: 4px 0 2px; }
+  .text h2 { margin: 6px 0 0; font: 400 92px/.86 var(--serif); color: var(--red); letter-spacing: -.03em; }
+  .text h2 em { display: block; font-size: 44px; color: var(--ink); letter-spacing: -.01em; margin-top: 14px; }
+  .text .row { display: flex; justify-content: space-between; align-items: end; border-top: 1px solid var(--ink); padding-top: 10px; }
+  .again { font: italic 400 24px var(--serif); color: var(--ink); display: inline-flex; gap: 10px; align-items: center; }
+  .again svg { width: 22px; transition: transform .6s var(--ease); }
+  .again:hover { color: var(--red); } .again:hover svg { transform: translateX(6px); }
+
+  .colls { margin-top: 80px; padding-bottom: 90px; }
+  .colls .head { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--ink); padding-top: 10px; margin-bottom: 22px; }
+  .colls h3 { margin: 0; font: 400 44px var(--serif); color: var(--red); letter-spacing: -.02em; }
+  .colls h3 .jp { font-size: 18px; color: var(--ink); margin-left: 12px; }
+  .row7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 16px; }
+  .row7 a { text-decoration: none; color: inherit; }
+  .row7 .ph { aspect-ratio: 3 / 4; }
+  .row7 .ph img { animation-duration: .6s; }
+  .row7 b { display: block; font: 400 26px/1.05 var(--serif); margin-top: 10px; color: var(--ink); transition: color .3s; }
+  .row7 a:hover b { color: var(--red); }
+
+  @media (max-width: 900px) {
+    .wrap { padding: 0 18px; } header, .redisc { grid-template-columns: 1fr; }
+    .big { height: 360px; } .pair .ph { height: 200px; } .text h2 { font-size: 64px; }
+    .row7 { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 class="mark"><span>Retrouve</span><span class="jp">再発見</span></h1>
+    <div class="about">
+      <p>Arquivo pessoal de <span id="total">—</span> fotografias, de 2010 a 2026. A cada visita, uma sessão volta à superfície.</p>
+      <p class="jp">写真の記録 · 再発見</p>
+    </div>
+  </header>
+
+  <label class="find">
+    <span class="lab">Procurar <span class="jp">検索</span></span>
+    <input type="text" placeholder="uma cena, um lugar, uma luz…" autocomplete="off">
+  </label>
+
+  <section class="redisc" id="redisc">
+    <div class="ph big"><img id="i0" alt=""></div>
+    <div class="side">
+      <div class="pair"><div class="ph"><img id="i1" alt=""></div><div class="ph"><img id="i2" alt=""></div></div>
+      <div class="text">
+        <div>
+          <span class="lab">Redescobrir <span class="jp">再発見</span></span>
+          <h2 id="title">&nbsp;</h2>
+        </div>
+        <div class="row">
+          <span class="lab" id="meta"></span>
+          <button class="again" id="again">outra sessão <svg viewBox="0 0 22 12" fill="none" stroke="currentColor" stroke-width="1.1"><path d="M0 6h20M15 1l5 5-5 5"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="colls">
+    <div class="head"><h3>Coleções<span class="jp">分類</span></h3><span class="lab" id="ccount"></span></div>
+    <div class="row7" id="colls"></div>
+  </section>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const api = p => fetch(p).then(r => r.json());
+const MONTHS = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+const day = s => { const d = new Date(s + "T12:00"); return `${d.getDate()} de ${MONTHS[d.getMonth()]}`; };
+const clean = f => (f || "").replace(/^\d+\s*-\s*/, "") || "Sem pasta";
+const ago = d => d < 60 ? `há ${d} dias` : d < 730 ? `há ${Math.round(d / 30)} meses` : `há ${Math.round(d / 365)} anos`;
+let last = null;
+async function rediscover() {
+  const r = await api(`/api/rediscover${last ? `?skip=${encodeURIComponent(last)}` : ""}`);
+  if (!r.session) return;
+  last = r.session.key;
+  const land = r.items.filter(i => i.width > i.height), port = r.items.filter(i => i.width <= i.height);
+  const pick = [land[0] || r.items[0], port[0] || r.items[1] || r.items[0], port[1] || land[1] || r.items[2] || r.items[0]];
+  pick.forEach((it, k) => { const img = $("#i" + k); img.style.animation = "none"; img.offsetHeight; img.style.animation = "";
+    img.src = `/thumb/${it.id}.jpg`; if (k === 0) { const b = new Image(); b.onload = () => img.src = b.src; b.src = `/full/${it.id}`; } });
+  $("#title").innerHTML = `${clean(r.session.folder)}<em>${day(r.session.day)} de ${r.session.day.slice(0, 4)}</em>`;
+  $("#meta").textContent = `${ago(r.session.days_ago)} · ${r.session.n} fotografias`;
+}
+async function colls() {
+  const m = await api("/api/meta");
+  $("#total").textContent = m.total.toLocaleString("pt-BR");
+  $("#ccount").textContent = `${m.folders.length} pastas · ${m.total} fotografias`;
+  for (const f of m.folders) {
+    const r = await api(`/api/search?folder=${encodeURIComponent(f.folder)}&limit=8`);
+    const it = r.items.find(i => i.height > i.width) || r.items[0];
+    $("#colls").insertAdjacentHTML("beforeend", `<a href="/a?pasta=${encodeURIComponent(f.folder)}"><div class="ph"><img src="/thumb/${it.id}.jpg" alt=""></div><b>${clean(f.folder)}</b><span class="lab">${f.n} fotos</span></a>`);
+  }
+}
+$("#again").onclick = rediscover;
+rediscover(); colls();
+</script>
+</body>
+</html>

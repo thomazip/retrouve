@@ -123,3 +123,33 @@ def path_of(pid: int) -> str | None:
     with lock:
         r = con.execute("select path from photos where id=?", (pid,)).fetchone()
         return r[0] if r else None
+
+
+def sessions(min_photos: int = 4) -> list[dict]:
+    """Sessões = mesma pasta + mesmo dia (um jogo, um culto)."""
+    with lock:
+        rows = con.execute(
+            "select folder, substr(taken_at,1,10) day, count(*) n from photos "
+            "where dup_of is null and taken_at is not null group by folder, day "
+            "having n >= ? order by day desc", (min_photos,)).fetchall()
+        return [dict(r) for r in rows]
+
+
+def rediscover(skip: str | None = None, limit: int = 60) -> dict:
+    """Sorteia uma sessão (diferente da última vista) e devolve as fotos dela."""
+    import random
+    from datetime import date
+    all_s = sessions()
+    if not all_s:
+        return {"session": None, "items": [], "total": 0}
+    pool = [s for s in all_s if f"{s['folder']}|{s['day']}" != skip] or all_s
+    s = random.choice(pool)
+    with lock:
+        rows = con.execute(
+            f"select {FIELDS} from photos where dup_of is null and folder=? and substr(taken_at,1,10)=? "
+            "order by taken_at limit ?", (s["folder"], s["day"], limit)).fetchall()
+    s["days_ago"] = (date.today() - date.fromisoformat(s["day"])).days
+    s["index"] = all_s.index(s) + 1
+    s["sessions"] = len(all_s)
+    s["key"] = f"{s['folder']}|{s['day']}"
+    return {"session": s, "items": [row(r) for r in rows], "total": s["n"]}

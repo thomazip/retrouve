@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retrouve</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+  :root {
+    --paper: #EEE7D9;       /* washi */
+    --paper-2: #E5DCC9;
+    --print: #FAF6EC;       /* borda de cópia fotográfica */
+    --ink: #24201B;         /* sumi */
+    --ink-2: #5A5247;
+    --faint: #998E7C;
+    --rule: #CEC3AE;
+    --shu: #B5432B;         /* vermelhão do hanko */
+    --ai: #2E4868;          /* índigo */
+    --stamp: #EE8A2A;       /* data de câmera de filme */
+    --mincho: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
+    --gothic: "Zen Kaku Gothic New", "Hiragino Sans", -apple-system, sans-serif;
+    --type: "Courier Prime", "Courier New", monospace;
+    --row: 200px;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body { margin: 0; color: var(--ink); font: 15px/1.6 var(--gothic); -webkit-font-smoothing: antialiased; min-height: 100vh; position: relative; }
+
+  /* papel: grão bem visível no fundo, mais um véu leve por cima de tudo */
+  body::before, body::after { content: ""; position: fixed; inset: 0; pointer-events: none; }
+  body::before {
+    z-index: -1; opacity: .55; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .14 0 0 0 0 .12 0 0 0 0 .1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+      radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(120,95,60,.16) 100%);
+  }
+  body::after {
+    z-index: 30; opacity: .10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  ::selection { background: var(--shu); color: var(--print); }
+
+  .wrap { max-width: 1560px; margin: 0 auto; padding: 0 56px; }
+
+  /* cabeçalho */
+  header { padding-top: 52px; position: relative; }
+  .mast { display: flex; align-items: flex-end; gap: 22px; padding-bottom: 22px; border-bottom: 2px solid var(--ink); }
+  .hanko {
+    width: 54px; height: 54px; background: var(--shu); color: var(--paper); flex: none;
+    display: grid; place-items: center; border-radius: 3px; transform: rotate(-3deg);
+    font: 700 20px/1.05 var(--mincho); writing-mode: vertical-rl; letter-spacing: .05em;
+    box-shadow: inset 0 0 0 3px var(--shu), inset 0 0 0 4px rgba(238,231,217,.55);
+    filter: url(#rough);
+  }
+  h1 { font: 700 64px/.9 var(--mincho); margin: 0; letter-spacing: -.02em; }
+  .sub { font: italic 14px var(--type); color: var(--ink-2); margin-bottom: 6px; }
+  .mast .spacer { flex: 1; }
+  .count { text-align: right; font: 12px/1.5 var(--type); color: var(--ink-2); }
+  .count b { display: block; font: 700 30px/1 var(--mincho); color: var(--ink); }
+  .vert { position: absolute; right: -34px; top: 56px; writing-mode: vertical-rl; font: 500 12px var(--mincho); letter-spacing: .5em; color: var(--faint); }
+  .rule2 { height: 1px; background: var(--ink); margin-top: 3px; }
+
+  .search { display: flex; align-items: baseline; gap: 18px; margin-top: 34px; border-bottom: 1px solid var(--rule); transition: border-color .4s; }
+  .search:focus-within { border-color: var(--ink); }
+  .search label { font: 11px var(--type); letter-spacing: .18em; text-transform: uppercase; color: var(--shu); white-space: nowrap; }
+  .search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--ink); font: 500 30px/1.3 var(--mincho); padding: 6px 0 12px; }
+  .search input::placeholder { color: var(--faint); }
+  .search .clear { background: none; border: 0; color: var(--faint); font: 26px var(--mincho); cursor: pointer; visibility: hidden; }
+  .search .clear.on { visibility: visible; }
+  .search .clear:hover { color: var(--shu); }
+
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 26px; margin-top: 16px; }
+  .chip { background: none; border: 0; padding: 4px 0; color: var(--ink-2); font: 14px var(--gothic); cursor: pointer; position: relative; transition: color .3s; }
+  .chip:hover { color: var(--ink); }
+  .chip.on { color: var(--ink); font-weight: 500; }
+  .chip.on::before { content: ""; position: absolute; left: -12px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--shu); }
+  .chip small { font: 11px var(--type); color: var(--faint); margin-left: 5px; }
+  select { appearance: none; background: none; border: 0; border-bottom: 1px dotted var(--faint); color: var(--ink-2); font: 13px var(--type); cursor: pointer; outline: 0; padding: 2px 0; }
+  .filters .spacer { flex: 1; }
+  .status { font: italic 13px var(--type); color: var(--ink-2); }
+
+  /* folha de contato */
+  main { padding-top: 26px; padding-bottom: 90px; }
+  .context { font: 15px var(--mincho); color: var(--ink-2); margin-bottom: 18px; min-height: 1px; }
+  .context:empty { margin: 0; }
+  .context em { font-style: normal; border-bottom: 1px solid var(--shu); }
+  .context button { background: none; border: 0; color: var(--shu); font: 13px var(--type); cursor: pointer; padding: 0 0 0 10px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 26px 14px; }
+  .grid::after { content: ""; flex-grow: 999; }
+  figure { margin: 0; flex-grow: 1; cursor: zoom-in; opacity: 0; animation: in .7s ease forwards; }
+  figure .ph { height: var(--row); background: var(--paper-2); overflow: hidden; }
+  figure img { width: 100%; height: 100%; object-fit: cover; display: block; filter: sepia(.06) saturate(.96); transition: filter .5s, transform .6s ease; }
+  figure:hover img { filter: none; transform: translateY(-2px); }
+  figcaption { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font: 11px var(--type); color: var(--faint); transition: color .3s; white-space: nowrap; overflow: hidden; }
+  figure:hover figcaption { color: var(--shu); }
+  @keyframes in { to { opacity: 1; } }
+  .empty { text-align: center; padding: 110px 0; }
+  .empty b { display: block; font: 700 38px var(--mincho); color: var(--rule); margin-bottom: 8px; letter-spacing: .2em; }
+  .empty span { font: italic 15px var(--type); color: var(--ink-2); }
+  .sentinel { height: 1px; }
+
+  /* foto aberta */
+  .viewer { position: fixed; inset: 0; z-index: 60; background: var(--paper); display: none; grid-template-columns: 1fr 360px; }
+  .viewer::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .14 0 0 0 0 .12 0 0 0 0 .1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .viewer.on { display: grid; animation: in .3s ease forwards; }
+  .stage { position: relative; display: flex; align-items: center; justify-content: center; padding: 48px 70px; min-width: 0; }
+  .print { position: relative; background: var(--print); padding: 14px 14px 44px; box-shadow: 0 1px 2px rgba(60,45,25,.2), 0 18px 50px rgba(60,45,25,.22); transform: rotate(-.4deg); max-width: 100%; }
+  .print img { display: block; max-width: 100%; max-height: calc(100vh - 170px); object-fit: contain; }
+  .print .datestamp { position: absolute; right: 30px; bottom: 58px; font: 700 18px var(--type); color: var(--stamp); letter-spacing: .08em; text-shadow: 0 0 6px rgba(238,138,42,.55); opacity: .9; }
+  .print .label { position: absolute; left: 16px; bottom: 13px; font: 12px var(--type); color: var(--ink-2); }
+  .nav { position: absolute; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--faint); font: 400 34px var(--mincho); cursor: pointer; padding: 18px; transition: color .3s; }
+  .nav:hover { color: var(--shu); }
+  .prev { left: 10px; } .next { right: 10px; }
+  aside { position: relative; border-left: 1px solid var(--rule); padding: 48px 34px; overflow-y: auto; background: rgba(250,246,236,.45); }
+  aside .close { position: absolute; top: 18px; right: 22px; background: none; border: 0; color: var(--faint); font: 28px var(--mincho); cursor: pointer; }
+  aside .close:hover { color: var(--shu); }
+  aside .folder { font: 11px var(--type); letter-spacing: .16em; text-transform: uppercase; color: var(--shu); }
+  aside h2 { font: 700 28px/1.15 var(--mincho); margin: 8px 0 2px; }
+  aside .time { font: 13px var(--type); color: var(--ink-2); }
+  dl { margin: 26px 0 0; border-top: 1px solid var(--ink); }
+  dl div { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 13px; }
+  dt { font: 11px/1.9 var(--type); color: var(--faint); text-transform: uppercase; letter-spacing: .08em; }
+  dd { margin: 0; font-family: var(--type); color: var(--ink); }
+  dd a { color: var(--ai); }
+  .tags { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 6px 12px; font: 13px var(--gothic); color: var(--ink-2); }
+  .tags span::before { content: "・"; color: var(--shu); }
+  .actions { margin-top: 30px; display: grid; gap: 8px; }
+  .actions button, .actions a { text-align: left; background: none; border: 1px solid var(--ink); color: var(--ink); font: 14px var(--gothic); padding: 10px 14px; cursor: pointer; text-decoration: none; transition: background .25s, color .25s, border-color .25s; }
+  .actions button:hover, .actions a:hover { background: var(--shu); border-color: var(--shu); color: var(--print); }
+  .note { margin-top: 20px; font: italic 12px var(--type); color: var(--ink-2); }
+
+  @media (max-width: 860px) {
+    .wrap { padding: 0 18px; }
+    h1 { font-size: 44px; } .vert, .count { display: none; }
+    :root { --row: 130px; }
+    .viewer { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+    .stage { padding: 20px; } aside { max-height: 42vh; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="2.2"/></filter>
+</svg>
+
+<header class="wrap">
+  <div class="mast">
+    <div class="hanko" title="写真: fotografia">写真</div>
+    <div>
+      <div class="sub">reencontra as suas fotos</div>
+      <h1>Retrouve</h1>
+    </div>
+    <span class="spacer"></span>
+    <div class="count"><b id="total">—</b>fotos no arquivo</div>
+  </div>
+  <div class="rule2"></div>
+  <div class="vert">ルトゥルーヴ・写真の記憶</div>
+
+  <div class="search">
+    <label for="q">procurar</label>
+    <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="goleiro defendendo no fim da tarde…" autofocus>
+    <button class="clear" id="clear" title="Limpar">×</button>
+  </div>
+  <div class="filters">
+    <div id="folders" style="display:contents"></div>
+    <select id="year"><option value="">todos os anos</option></select>
+    <span class="spacer"></span>
+    <span class="status" id="status"></span>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="context" id="context"></div>
+  <div class="grid" id="grid"></div>
+  <div class="sentinel" id="sentinel"></div>
+</main>
+
+<div class="viewer" id="viewer">
+  <div class="stage">
+    <button class="nav prev" id="prev" title="Anterior (←)">←</button>
+    <div class="print"><img id="full" alt=""><span class="datestamp" id="stamp"></span><span class="label" id="plabel"></span></div>
+    <button class="nav next" id="next" title="Próxima (→)">→</button>
+  </div>
+  <aside id="info"></aside>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const state = { q: params.get("q") || "", folder: "", year: "", similarTo: null, items: [], total: 0, loading: false, done: false, open: -1, seq: 0 };
+const PAGE = 120;
+
+const fmtDate = iso => iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" }) : "sem data";
+const fmtTime = iso => iso ? new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
+const fmtShort = iso => iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "—";
+const stamp = iso => { if (!iso) return ""; const d = new Date(iso); return `'${String(d.getFullYear()).slice(2)} ${String(d.getMonth() + 1).padStart(2, " ")} ${String(d.getDate()).padStart(2, " ")}`; };
+const fmtExp = e => !e ? null : e >= 1 ? `${e} s` : `1/${Math.round(1 / e)} s`;
+const n = x => x.toLocaleString("pt-BR");
+const num = id => "№ " + String(id).padStart(4, "0");
+const api = path => fetch(path).then(r => r.json());
+
+async function loadMeta() {
+  const m = await api("/api/meta");
+  $("#total").textContent = n(m.total);
+  const box = $("#folders");
+  const draw = () => {
+    box.innerHTML = "";
+    const mk = (label, value, count) => {
+      const b = document.createElement("button");
+      b.className = "chip" + (state.folder === value ? " on" : "");
+      b.innerHTML = `${label}<small>${n(count)}</small>`;
+      b.onclick = () => { state.folder = value; state.similarTo = null; draw(); reset(); };
+      box.append(b);
+    };
+    mk("Todas", "", m.total);
+    m.folders.forEach(f => mk(f.folder.replace(/^\d+\s*-\s*/, "") || "(raiz)", f.folder, f.n));
+  };
+  draw();
+  m.years.forEach(r => $("#year").insertAdjacentHTML("beforeend", `<option value="${r.y}">${r.y}</option>`));
+}
+
+function reset() {
+  state.items = []; state.done = false; state.total = 0; state.seq++; state.loading = false;
+  $("#grid").innerHTML = "";
+  more();
+}
+
+async function more() {
+  if (state.loading || state.done) return;
+  state.loading = true;
+  const seq = state.seq;
+  let data;
+  if (state.similarTo) {
+    data = state.items.length ? { items: [], total: state.total } : await api(`/api/similar/${state.similarTo.id}`);
+  } else {
+    const p = new URLSearchParams({ q: state.q, folder: state.folder, year: state.year, offset: state.items.length, limit: PAGE });
+    if (state.q) $("#status").textContent = "procurando…";
+    data = await api(`/api/search?${p}`);
+  }
+  if (seq !== state.seq) return;          // resposta de uma busca antiga
+  state.loading = false;
+  state.total = data.total;
+  if (!data.items.length) state.done = true;
+  const start = state.items.length;
+  state.items.push(...data.items);
+  render(data.items, start);
+  status();
+  if (state.items.length >= state.total) state.done = true;
+  if (!state.done && $("#sentinel").getBoundingClientRect().top < innerHeight + 800) more();
+}
+
+function render(items, start) {
+  const grid = $("#grid");
+  if (!state.items.length) {
+    grid.innerHTML = state.q
+      ? `<div class="empty"><b>見つからない</b><span>Nada parecido. Tente descrever a cena de outro jeito.</span></div>`
+      : `<div class="empty"><b>空</b><span>Nenhuma foto aqui ainda.</span></div>`;
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  items.forEach((it, i) => {
+    const ratio = it.width && it.height ? it.width / it.height : 1.5;
+    const f = document.createElement("figure");
+    f.style.width = `calc(var(--row) * ${ratio})`;
+    f.style.flexGrow = ratio;
+    f.style.animationDelay = `${Math.min(i, 30) * 20}ms`;
+    f.innerHTML = `<div class="ph"><img loading="lazy" src="/thumb/${it.id}.jpg" alt=""></div>
+      <figcaption><span>${num(it.id)}</span><span>${fmtShort(it.taken_at)}</span></figcaption>`;
+    f.onclick = () => openViewer(start + i);
+    frag.append(f);
+  });
+  grid.append(frag);
+}
+
+function status() {
+  const s = state.similarTo;
+  $("#status").textContent = state.q ? `${n(state.total)} resultados para “${state.q}”` : `${n(state.total)} fotos`;
+  $("#context").innerHTML = s ? `Parecidas com <em>${s.filename}</em><button id="back">← voltar</button>` : "";
+  if (s) $("#back").onclick = () => { state.similarTo = null; reset(); };
+}
+
+async function openViewer(i, direct) {
+  const it = direct || state.items[i];
+  if (!it) return;
+  state.open = direct ? -2 : i;
+  const token = state.open + ":" + it.id;
+  state.token = token;
+  $("#viewer").classList.add("on");
+  const img = $("#full");
+  img.src = `/thumb/${it.id}.jpg`;
+  const full = new Image();
+  full.onload = () => { if (state.token === token) img.src = full.src; };
+  full.src = `/full/${it.id}`;
+  $("#prev").style.visibility = $("#next").style.visibility = direct ? "hidden" : "visible";
+  const d = await api(`/api/photo/${it.id}`);
+  if (state.token !== token) return;
+  $("#stamp").textContent = stamp(d.taken_at);
+  $("#plabel").textContent = `${num(d.id)} · ${d.filename}`;
+  const settings = [d.iso && `ISO ${d.iso}`, d.fnumber && `f/${d.fnumber}`, fmtExp(d.exposure), d.focal && `${Math.round(d.focal)} mm`].filter(Boolean).join(" · ");
+  const row = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : "";
+  $("#info").innerHTML = `
+    <button class="close" id="close" title="Fechar (Esc)">×</button>
+    <div class="folder">${(d.folder || "Photos").replace(/^\d+\s*-\s*/, "")}</div>
+    <h2>${fmtDate(d.taken_at)}</h2>
+    <div class="time">${fmtTime(d.taken_at)}</div>
+    <dl>
+      ${row("Arquivo", d.filename)}
+      ${row("Câmera", d.camera)}
+      ${row("Lente", d.lens)}
+      ${row("Ajustes", settings)}
+      ${row("Tamanho", d.width && `${d.width}×${d.height} · ${(d.size / 1e6).toFixed(1)} MB`)}
+      ${row("Rostos", d.faces || "")}
+      ${row("Local", d.lat != null ? `<a target="_blank" href="https://www.openstreetmap.org/?mlat=${d.lat}&mlon=${d.lon}#map=15/${d.lat}/${d.lon}">ver no mapa</a>` : "")}
+      ${it.score != null ? row("Semelhança", it.score.toFixed(3)) : ""}
+    </dl>
+    ${d.tags.length ? `<div class="tags">${d.tags.map(t => `<span>${t.replaceAll("_", " ")}</span>`).join("")}</div>` : ""}
+    <div class="actions">
+      <button id="sim">Ver parecidas</button>
+      <button id="reveal">Mostrar no Finder</button>
+      <a href="/full/${d.id}" download="${d.filename.replace(/\.[^.]+$/, "")}.jpg">Baixar cópia</a>
+    </div>
+    ${d.copies.length ? `<div class="note">Cópia idêntica também em: ${d.copies.join(", ")}</div>` : ""}`;
+  $("#close").onclick = closeViewer;
+  $("#reveal").onclick = () => fetch(`/api/reveal/${d.id}`, { method: "POST" });
+  $("#sim").onclick = () => { closeViewer(); state.similarTo = d; state.q = ""; $("#q").value = ""; reset(); scrollTo({ top: 0 }); };
+}
+function closeViewer() { $("#viewer").classList.remove("on"); state.open = -1; state.token = null; $("#full").src = ""; }
+function step(d) { if (state.open < 0) return; const j = state.open + d; if (j >= 0 && j < state.items.length) openViewer(j); }
+
+let timer;
+$("#q").addEventListener("input", e => {
+  clearTimeout(timer);
+  $("#clear").classList.toggle("on", !!e.target.value);
+  timer = setTimeout(() => { state.q = e.target.value.trim(); state.similarTo = null; reset(); }, 350);
+});
+$("#clear").onclick = () => { $("#q").value = ""; $("#clear").classList.remove("on"); state.q = ""; reset(); $("#q").focus(); };
+$("#year").onchange = e => { state.year = e.target.value; state.similarTo = null; reset(); };
+$("#prev").onclick = () => step(-1);
+$("#next").onclick = () => step(1);
+$(".stage").addEventListener("click", e => { if (e.target.classList.contains("stage")) closeViewer(); });
+document.addEventListener("keydown", e => {
+  if (state.open === -1) { if (e.key === "/" && document.activeElement !== $("#q")) { e.preventDefault(); $("#q").focus(); } return; }
+  if (e.key === "Escape") closeViewer();
+  if (e.key === "ArrowLeft") step(-1);
+  if (e.key === "ArrowRight") step(1);
+});
+new IntersectionObserver(es => { if (es[0].isIntersecting) more(); }, { rootMargin: "800px" }).observe($("#sentinel"));
+
+// links vindos do MCP: ?q=busca e/ou ?foto=id
+if (state.q) { $("#q").value = state.q; $("#clear").classList.add("on"); }
+loadMeta().then(() => {
+  reset();
+  const foto = params.get("foto");
+  if (foto) api(`/api/photo/${foto}`).then(d => d && d.id && openViewer(-1, d));
+});
+</script>
+</body>
+</html>
