@@ -40,7 +40,7 @@ struct ContentView: View {
             if let v = store.viewer {
                 ViewerView(state: v, ns: ns)
                     .zIndex(10)
-                    .transition(.opacity)
+                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.16))))
             }
 
             GrainOverlay().zIndex(20)
@@ -235,7 +235,7 @@ struct RediscoverSection: View {
                             .clipShape(.rect(cornerRadius: 12))
                             .shadow(color: .black.opacity(0.24), radius: 34, y: 22)
                             .onTapGesture { store.open(store.sessionItems, store.sessionItems.firstIndex(of: hero) ?? 0, origin: "hero") }
-                            .transition(.opacity)
+                            .transition(.identity)
                     }
                 }
                 .frame(width: size.width, height: size.height)
@@ -338,6 +338,7 @@ struct StripThumb: View {
                     RemoteImage(path: "thumb/\(photo.id).jpg")
                         .scaleEffect(hover ? 1.06 : 1)
                         .matchedGeometryEffect(id: "strip-\(photo.id)", in: ns)
+                        .transition(.identity)
                 }
             }
             .clipShape(.rect(cornerRadius: 3))

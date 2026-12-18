@@ -254,6 +254,7 @@ struct PhotoCell: View {
                         RemoteImage(path: "thumb/\(photo.id).jpg")
                             .scaleEffect(hover ? 1.045 : 1)
                             .matchedGeometryEffect(id: "grid-\(photo.id)", in: ns)
+                            .transition(.identity)   // volta opaca, sem rastro
                     }
                 }
                 .clipShape(.rect(cornerRadius: 4))

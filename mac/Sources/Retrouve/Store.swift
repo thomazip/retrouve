@@ -178,7 +178,8 @@ final class Store {
     }
 
     func closeViewer() {
-        withAnimation(Theme.expo(0.7)) { viewer = nil }
+        // volta rápida: a foto voa inteira para o lugar e só o fundo some
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.92)) { viewer = nil }
     }
 
     func reveal(_ id: Int) { Task { let _: OK? = try? await api.post("api/reveal/\(id)") } }
