@@ -1,15 +1,19 @@
 import SwiftUI
 import AppKit
 
-/// Foto aberta: grande, sem ocupar a tela toda, com a placa de dados embaixo (aparece ao mexer o mouse).
+/// Foto aberta: grande, sem ocupar a tela toda. A placa de dados aparece só com o mouse na faixa de baixo;
+/// zoom e movimento como no Pré-Visualização (pinça no ponto do cursor, dois dedos movem a foto ampliada).
 struct ViewerView: View {
     @Environment(Store.self) private var store
     let state: ViewerState
     let ns: Namespace.ID
 
     @State private var detail: Detail?
-    @State private var plate = true
+    @State private var plate = false          // placa de dados (faixa de baixo)
+    @State private var controls = true        // fechar e setas (qualquer movimento)
     @State private var hideTask: Task<Void, Never>?
+    @State private var plateTask: Task<Void, Never>?
+    @State private var cursor: CGPoint = .zero
     @State private var zoom: CGFloat = 1
     @State private var zoomBase: CGFloat = 1
     @State private var pan: CGSize = .zero
@@ -26,8 +30,8 @@ struct ViewerView: View {
             Theme.paper
                 .ignoresSafeArea()
                 .onTapGesture {
-                    // com a placa escondida, o primeiro clique só traz os controles de volta
-                    if plate { store.closeViewer() } else { wake() }
+                    // com os controles escondidos, o primeiro clique só os traz de volta
+                    if controls { store.closeViewer() } else { wake() }
                 }
 
             image
@@ -46,7 +50,12 @@ struct ViewerView: View {
         .onKeyPress(.leftArrow) { go(-1); return .handled }
         .onKeyPress(.rightArrow) { go(1); return .handled }
         .onKeyPress(.space) { store.closeViewer(); return .handled }
-        .onContinuousHover { phase in if case .active = phase { wake() } }
+        .onContinuousHover { phase in
+            guard case .active(let p) = phase else { return }
+            cursor = p
+            wake()
+            setPlate(p.y > store.viewport.height - 200)
+        }
         .onAppear {
             focused = true
             wake()
@@ -77,9 +86,18 @@ struct ViewerView: View {
             .transition(.asymmetric(insertion: .blurSlide(CGFloat(state.dir) * 56), removal: .opacity))
             .gesture(
                 MagnifyGesture()
-                    .onChanged { v in zoom = max(1, min(6, zoomBase * v.magnification)) }
+                    .onChanged { v in
+                        // amplia em volta do ponto onde está o cursor (o ponto embaixo dos dedos fica parado)
+                        let z = max(1, min(8, zoomBase * v.magnification))
+                        let a = anchor
+                        let k = z / zoomBase
+                        zoom = z
+                        pan = clampPan(CGSize(width: a.width - (a.width - panBase.width) * k,
+                                              height: a.height - (a.height - panBase.height) * k), z)
+                    }
                     .onEnded { _ in
                         zoomBase = zoom
+                        panBase = pan
                         if zoom < 1.05 { resetZoom(animated: true) }
                     }
             )
@@ -87,15 +105,44 @@ struct ViewerView: View {
                 DragGesture(minimumDistance: 2)
                     .onChanged { v in
                         guard zoom > 1 else { return }
-                        pan = CGSize(width: panBase.width + v.translation.width, height: panBase.height + v.translation.height)
+                        pan = clampPan(CGSize(width: panBase.width + v.translation.width, height: panBase.height + v.translation.height), zoom)
                     }
                     .onEnded { _ in panBase = pan }
             )
             .onTapGesture(count: 2) {
-                withAnimation(Theme.spring) {
-                    if zoom > 1 { zoom = 1; zoomBase = 1; pan = .zero; panBase = .zero } else { zoom = 2.4; zoomBase = 2.4 }
+                withAnimation(Theme.expo(0.7)) {
+                    if zoom > 1 {
+                        zoom = 1; zoomBase = 1; pan = .zero; panBase = .zero
+                    } else {
+                        let a = anchor
+                        zoom = 2.4; zoomBase = 2.4
+                        pan = clampPan(CGSize(width: a.width - a.width * 2.4, height: a.height - a.height * 2.4), 2.4)
+                        panBase = pan
+                    }
                 }
             }
+    }
+
+    // MARK: geometria da foto na tela (para o zoom e o movimento pararem nas bordas)
+
+    private var area: CGSize { store.viewport }
+    /// Centro da foto sem zoom (a foto fica entre 58 pt do topo e 150 pt de baixo).
+    private var center: CGPoint { CGPoint(x: area.width / 2, y: (58 + area.height - 150) / 2) }
+    /// Tamanho da foto sem zoom.
+    private var fitted: CGSize {
+        let aw = max(area.width - 240, 1), ah = max(area.height - 208, 1), r = photo.ratio
+        return r > aw / ah ? CGSize(width: aw, height: aw / r) : CGSize(width: ah * r, height: ah)
+    }
+    /// Cursor em relação ao centro da foto.
+    private var anchor: CGSize { CGSize(width: cursor.x - center.x, height: cursor.y - center.y) }
+
+    /// Com zoom, a foto anda até a borda dela encostar na borda da janela, e não além.
+    private func clampPan(_ p: CGSize, _ z: CGFloat) -> CGSize {
+        let w = fitted.width * z, h = fitted.height * z
+        let x1 = w / 2 - center.x, x2 = area.width - center.x - w / 2
+        let y1 = h / 2 - center.y, y2 = area.height - center.y - h / 2
+        return CGSize(width: min(max(p.width, min(x1, x2)), max(x1, x2)),
+                      height: min(max(p.height, min(y1, y2)), max(y1, y2)))
     }
 
     private func resetZoom(animated: Bool) {
@@ -121,7 +168,7 @@ struct ViewerView: View {
         }
         .padding(.horizontal, 30)
         .padding(.bottom, 90)
-        .opacity(plate ? 1 : 0)
+        .opacity(controls && zoom <= 1 ? 1 : 0)
     }
 
     private var closeButton: some View {
@@ -134,7 +181,7 @@ struct ViewerView: View {
         }
         .padding(.top, 22)
         .padding(.trailing, 26)
-        .opacity(plate ? 1 : 0)
+        .opacity(controls ? 1 : 0)
     }
 
     // MARK: placa de dados
@@ -175,10 +222,9 @@ struct ViewerView: View {
             .padding(.horizontal, 40)
             .padding(.bottom, 26)
             .modifier(BlurFade(t: plate ? 0 : 1, y: 16, blur: 6))
-            .onHover { h in if h { wake(hold: true) } }
+            .allowsHitTesting(plate)
         }
         .animation(Theme.expo(0.6), value: detail?.id)
-        .reveal(delay: 0.25, y: 24, duration: 1.0)
     }
 
     private var techLine: String {
@@ -202,15 +248,28 @@ struct ViewerView: View {
         Task { try? await Task.sleep(for: .seconds(1.6)); withAnimation(Theme.spring) { copied = false } }
     }
 
-    /// Mostra a placa e os botões; somem sozinhos depois de um tempo parado.
-    private func wake(hold: Bool = false) {
-        if !plate { withAnimation(Theme.expo(0.7)) { plate = true } }
+    /// Mostra fechar e setas; somem sozinhos depois de um tempo parado.
+    private func wake() {
+        if !controls { withAnimation(Theme.expo(0.7)) { controls = true } }
         hideTask?.cancel()
-        guard !hold else { return }
         hideTask = Task {
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
-            withAnimation(Theme.expo(0.9)) { plate = false }
+            withAnimation(Theme.expo(0.9)) { controls = false }
+        }
+    }
+
+    /// Placa de dados: entra quando o mouse chega na faixa de baixo e sai pouco depois de ele sair.
+    private func setPlate(_ on: Bool) {
+        plateTask?.cancel()
+        if on {
+            if !plate { withAnimation(Theme.expo(0.7)) { plate = true } }
+        } else if plate {
+            plateTask = Task {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                withAnimation(Theme.expo(0.8)) { plate = false }
+            }
         }
     }
 
@@ -220,7 +279,15 @@ struct ViewerView: View {
         var acc: CGFloat = 0
         var fired = false
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
-            guard store.viewer != nil, zoom <= 1, e.hasPreciseScrollingDeltas else { return e }
+            guard store.viewer != nil else { return e }
+            // com zoom, dois dedos (ou a roda do mouse) movem a foto, com a inércia do próprio trackpad
+            if zoom > 1 {
+                let k: CGFloat = e.hasPreciseScrollingDeltas ? 1 : 8
+                pan = clampPan(CGSize(width: pan.width + e.scrollingDeltaX * k, height: pan.height + e.scrollingDeltaY * k), zoom)
+                panBase = pan
+                return nil
+            }
+            guard e.hasPreciseScrollingDeltas else { return nil }
             if e.phase == .began { acc = 0; fired = false }
             if abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) || acc != 0 {
                 acc += e.scrollingDeltaX
