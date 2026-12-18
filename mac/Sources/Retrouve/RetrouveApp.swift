@@ -28,6 +28,15 @@ struct RetrouveApp: App {
         .defaultSize(width: 1440, height: 920)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .toolbar) {
+                Button("Aumentar") { Zoom.shared.set(Zoom.shared.scale + 0.1) }
+                    .keyboardShortcut("+")
+                Button("Diminuir") { Zoom.shared.set(Zoom.shared.scale - 0.1) }
+                    .keyboardShortcut("-")
+                Button("Tamanho real") { Zoom.shared.set(1) }
+                    .keyboardShortcut("0")
+                Divider()
+            }
             CommandMenu("Fotos") {
                 Button("Buscar") { store.scrollTarget = "archive"; store.focusSearchTick += 1 }
                     .keyboardShortcut("f")

@@ -8,6 +8,9 @@ struct ContentView: View {
     @State private var lastY: CGFloat = 0
     @State private var section = "redisc"
     @State private var bar = false          // menu flutuante (aparece ao rolar para cima)
+    @State private var live: CGFloat = 1    // zoom durante a pinça (imagem ampliada até soltar os dedos)
+    @State private var zoomAnchor: UnitPoint = .center
+    @State private var position = ScrollPosition(edge: .top)
 
     var body: some View {
         ZStack {
@@ -91,6 +94,19 @@ struct ContentView: View {
             }
             .scrollIndicators(.automatic)
             .scrollDisabled(!store.ready)
+            .scrollPosition($position)
+            // zoom do app todo com a pinça do trackpad
+            .scaleEffect(live, anchor: zoomAnchor)
+            .simultaneousGesture(
+                MagnifyGesture()
+                    .onChanged { v in
+                        guard store.ready, store.viewer == nil else { return }
+                        let z = Zoom.shared.scale
+                        zoomAnchor = v.startAnchor
+                        live = min(max(v.magnification, Zoom.range.lowerBound / z), Zoom.range.upperBound / z)
+                    }
+                    .onEnded { _ in commitZoom() }
+            )
             .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in
                 scrollY = max(0, y)
                 let s = y > store.viewport.height * 0.8 ? "archive" : "redisc"
@@ -124,6 +140,21 @@ struct ContentView: View {
                 store.scrollTarget = nil
             }
         }
+    }
+
+    /// Ao soltar a pinça: grava o zoom novo (tudo é redesenhado nítido) e mantém no lugar o ponto que estava sob os dedos.
+    private func commitZoom() {
+        let old = Zoom.shared.scale
+        let new = min(max(old * live, Zoom.range.lowerBound), Zoom.range.upperBound)
+        let k = new / old
+        let ay = zoomAnchor.y * store.viewport.height
+        let y = max(0, (scrollY + ay) * k - ay)
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) {
+            Zoom.shared.set(new)
+            live = 1
+        }
+        Task { @MainActor in position.scrollTo(y: y) }
     }
 
     // MARK: topo
@@ -297,9 +328,9 @@ struct RediscoverSection: View {
 
     /// A foto do topo cabe na janela junto com o título e o botão, sem rolar.
     private func heroSize(_ p: Photo, _ m: Metrics) -> CGSize {
-        let top: CGFloat = m.compact ? 175 : 130
-        let maxW = min(m.w - m.edge * 2, 1180)
-        let maxH = max(260, m.h - top - m.title * 1.25 - 150)
+        let top: CGFloat = (m.compact ? 175 : 130) * m.s
+        let maxW = min(m.w - m.edge * 2, 1180 * m.s)
+        let maxH = max(260 * m.s, m.h - top - m.title * m.s * 1.25 - 150 * m.s)
         let w = min(maxW, maxH * p.ratio)
         return CGSize(width: w, height: w / p.ratio)
     }

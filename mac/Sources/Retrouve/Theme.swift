@@ -24,7 +24,9 @@ enum Theme {
         }
     }
 
-    static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+    /// Toda letra do app passa por aqui, já multiplicada pelo zoom (pinça ou ⌘+ / ⌘−), e é desenhada nítida no tamanho novo.
+    @MainActor static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        let size = size * Zoom.shared.scale
         switch weight {
         case .semibold, .bold, .heavy, .black: return .custom("Switzer-Semibold", size: size)
         case .medium: return .custom("Switzer-Medium", size: size)
@@ -36,7 +38,7 @@ enum Theme {
 extension View {
     /// Rótulo em maiúsculas espaçadas (menus, datas, contagens).
     func caps(_ size: CGFloat = 12, color: Color = Theme.ink2) -> some View {
-        font(Theme.sans(size, .semibold)).tracking(size * 0.13).textCase(.uppercase).foregroundStyle(color)
+        font(Theme.sans(size, .semibold)).tracking(size * 0.13 * Zoom.shared.scale).textCase(.uppercase).foregroundStyle(color)
     }
 }
 
@@ -117,17 +119,35 @@ struct SkyBackground: View {
 func clamp(_ v: CGFloat, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat { min(max(v, lo), hi) }
 
 /// Tamanhos e espaços que seguem a janela (nada de espaço fixo entre as partes).
+/// Os tamanhos de letra daqui passam por Theme.sans (que já aplica o zoom); os demais (fotos, espaços, nome) são multiplicados aqui.
 struct Metrics {
     var w: CGFloat
     var h: CGFloat
+    var s: CGFloat = 1                       // zoom do app
     var edge: CGFloat { clamp(w * 0.04, 20, 72) }
-    var section: CGFloat { clamp(h * 0.16, 64, 200) }
+    var section: CGFloat { clamp(h * 0.16, 64, 200) * s }
     var title: CGFloat { clamp(w * 0.044, 34, 78) }
     var search: CGFloat { clamp(w * 0.024, 22, 38) }
     var folder: CGFloat { clamp(w * 0.019, 19, 30) }
-    var rowHeight: CGFloat { clamp(w * 0.2, 170, 380) }
-    var gap: CGFloat { clamp(w * 0.016, 12, 26) }
-    var strip: CGFloat { clamp(h * 0.13, 80, 140) }
-    var mark: CGFloat { clamp(w * 0.035, 30, 54) }   // tamanho da letra do nome no topo
-    var compact: Bool { w < 1000 }
+    var rowHeight: CGFloat { clamp(w * 0.2, 170, 380) * s }
+    var gap: CGFloat { clamp(w * 0.016, 12, 26) * s }
+    var strip: CGFloat { clamp(h * 0.13, 80, 140) * s }
+    var mark: CGFloat { clamp(w * 0.035, 30, 54) * s }   // tamanho da letra do nome no topo
+    var compact: Bool { w / s < 1000 }
+}
+
+/// Zoom do app todo, como no navegador: a pinça amplia a tela na hora e, ao soltar, tudo é redesenhado nítido no tamanho novo.
+@MainActor @Observable
+final class Zoom {
+    static let shared = Zoom()
+    static let range: ClosedRange<CGFloat> = 0.8...1.8
+    private(set) var scale: CGFloat
+    init() {
+        let v = UserDefaults.standard.double(forKey: "zoom")
+        scale = v > 0 ? CGFloat(v) : 1
+    }
+    func set(_ v: CGFloat) {
+        scale = min(max((v * 100).rounded() / 100, Self.range.lowerBound), Self.range.upperBound)
+        UserDefaults.standard.set(Double(scale), forKey: "zoom")
+    }
 }
