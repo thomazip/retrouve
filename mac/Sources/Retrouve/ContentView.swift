@@ -40,7 +40,7 @@ struct ContentView: View {
             if let v = store.viewer {
                 ViewerView(state: v, ns: ns)
                     .zIndex(10)
-                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.16))))
+                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.25))))
             }
 
             GrainOverlay().zIndex(20)
