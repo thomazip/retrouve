@@ -180,6 +180,12 @@ final class Palettes {
         // sépia de foto antiga (5,0:1 e 2,6:1)
         Palette(id: "sepia", name: "Sépia",
                 ink: Color(hex: 0x5C4A3B), ink2: Color(hex: 0x8A7462), faint: Color(hex: 0xA6927F), accent: Color(hex: 0x5C4A3B)),
+        // azul bem escuro (azul-noite)
+        Palette(id: "noite", name: "Azul-noite",
+                ink: Color(hex: 0x1C2A44), ink2: Color(hex: 0x45536D), faint: Color(hex: 0x7A8499), accent: Color(hex: 0x1C2A44)),
+        // marrom mais escuro
+        Palette(id: "marrom", name: "Marrom escuro",
+                ink: Color(hex: 0x3A291F), ink2: Color(hex: 0x5F4B3D), faint: Color(hex: 0x8C7A6B), accent: Color(hex: 0x3A291F)),
         // o preto de antes, para comparar
         Palette(id: "tinta", name: "Tinta (preto)",
                 ink: Color(hex: 0x24231C), ink2: Color(hex: 0x47443A), faint: Color(hex: 0x6E6959), accent: Color(hex: 0x24231C)),
