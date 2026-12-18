@@ -127,7 +127,7 @@ struct Metrics {
     var folder: CGFloat { clamp(w * 0.019, 19, 30) }
     var rowHeight: CGFloat { clamp(w * 0.2, 170, 380) }
     var gap: CGFloat { clamp(w * 0.016, 12, 26) }
-    var strip: CGFloat { clamp(h * 0.13, 80, 140) }
+    var strip: CGFloat { clamp(h * 0.2, 120, 210) }
     var mark: CGFloat { clamp(w * 0.035, 30, 54) }   // tamanho da letra do nome no topo
     var compact: Bool { w < 1000 }
 }

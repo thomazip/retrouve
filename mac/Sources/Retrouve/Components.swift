@@ -52,8 +52,10 @@ struct ScrollIn: ViewModifier {
     var y: CGFloat = 40
     var blur: CGFloat = 6
     func body(content: Content) -> some View {
-        content.scrollTransition(topLeading: .identity, bottomTrailing: .interactive.threshold(.visible(0.25))) { c, phase in
-            let v = max(0, phase.value)
+        // com zoom de pinça ligado, os efeitos de rolagem desligam (eles desfocariam o que está sendo ampliado)
+        let off = Zoom.shared.total > 1.001
+        return content.scrollTransition(topLeading: .identity, bottomTrailing: .interactive.threshold(.visible(0.25))) { c, phase in
+            let v = off ? 0 : max(0, phase.value)
             return c
                 .opacity(1 - v * 0.85)
                 .blur(radius: blur * v)
@@ -66,8 +68,9 @@ struct ScrollIn: ViewModifier {
 /// Some aos poucos conforme sai pelo topo da janela, para não brigar com o que passa por cima.
 struct ScrollOut: ViewModifier {
     func body(content: Content) -> some View {
-        content.scrollTransition(topLeading: .interactive.threshold(.visible(0.98)), bottomTrailing: .identity) { c, phase in
-            let v = max(0, -phase.value)
+        let off = Zoom.shared.total > 1.001
+        return content.scrollTransition(topLeading: .interactive.threshold(.visible(0.98)), bottomTrailing: .identity) { c, phase in
+            let v = off ? 0 : max(0, -phase.value)
             return c
                 .opacity(1 - v)
                 .blur(radius: 5 * v)
@@ -195,6 +198,7 @@ struct RemoteImage: View {
 struct FlowLayout: Layout {
     var spacing: CGFloat = 22
     var lineSpacing: CGFloat = 4
+    var centered = true
 
     struct Row { var idx: [Int] = []; var w: CGFloat = 0; var h: CGFloat = 0 }
 
@@ -222,7 +226,7 @@ struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for row in rows(bounds.width, subviews) {
-            var x = bounds.minX + (bounds.width - row.w) / 2
+            var x = bounds.minX + (centered ? (bounds.width - row.w) / 2 : 0)
             for i in row.idx {
                 let s = subviews[i].sizeThatFits(.unspecified)
                 subviews[i].place(at: CGPoint(x: x, y: y + row.h - s.height), proposal: ProposedViewSize(s))

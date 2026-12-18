@@ -21,6 +21,7 @@ struct ViewerView: View {
     @State private var swipeX: CGFloat = 0
     @State private var monitor: Any?
     @State private var copied = false
+    @State private var editingTags = false
     @FocusState private var focused: Bool
 
     private var photo: Photo { state.current }
@@ -201,10 +202,25 @@ struct ViewerView: View {
                         .font(Theme.sans(14, .medium))
                         .foregroundStyle(Theme.ink2)
                         .monospacedDigit()
-                    if let tags = detail?.tags, !tags.isEmpty {
-                        Text(tags.prefix(6).map { $0.replacingOccurrences(of: "_", with: " ") }.joined(separator: ", "))
-                            .font(Theme.sans(14))
-                            .foregroundStyle(Theme.ink2)
+                    if let d = detail {
+                        HStack(spacing: 8) {
+                            Text(d.tags.isEmpty ? "sem tags" : d.tags.prefix(8).map { $0.replacingOccurrences(of: "_", with: " ") }.joined(separator: ", "))
+                                .font(Theme.sans(14))
+                                .foregroundStyle(Theme.ink2)
+                            Button { editingTags = true } label: {
+                                Image(systemName: "pencil").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ink2)
+                                    .padding(4).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Corrigir as tags desta foto")
+                            .popover(isPresented: $editingTags, arrowEdge: .top) {
+                                TagEditor(tags: d.tags.map { $0.replacingOccurrences(of: "_", with: " ") }) { new in
+                                    if let r: TagsReply = try? await Backend.shared.post("api/photo/\(d.id)/tags", json: ["tags": new]), r.ok == true {
+                                        detail = try? await Backend.shared.get("api/photo/\(d.id)")
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 .lineLimit(1)
@@ -262,6 +278,7 @@ struct ViewerView: View {
     /// Placa de dados: entra quando o mouse chega na faixa de baixo e sai pouco depois de ele sair.
     private func setPlate(_ on: Bool) {
         plateTask?.cancel()
+        if editingTags { return }   // editando tags, a placa fica
         if on {
             if !plate { withAnimation(Theme.expo(0.7)) { plate = true } }
         } else if plate {
@@ -344,5 +361,73 @@ struct PlateButton: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}
+
+struct TagsReply: Codable { let ok: Bool?; let tags: [String]? }
+
+/// Corrigir as tags de uma foto: tirar as erradas, escrever as certas. Só o índice muda; a foto não é tocada.
+struct TagEditor: View {
+    @State var tags: [String]
+    var onSave: ([String]) async -> Void
+    @State private var draft = ""
+    @State private var saving = false
+    @FocusState private var focused: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Tags desta foto").caps(11)
+            if tags.isEmpty {
+                Text("Nenhuma tag. Escreva abaixo.").font(Theme.sans(13)).foregroundStyle(Theme.ink2)
+            } else {
+                FlowLayout(spacing: 6, lineSpacing: 6, centered: false) {
+                    ForEach(tags, id: \.self) { t in
+                        HStack(spacing: 6) {
+                            Text(t).font(Theme.sans(13, .medium)).foregroundStyle(Theme.ink)
+                            Button {
+                                withAnimation(Theme.expo(0.4)) { tags.removeAll { $0 == t } }
+                            } label: {
+                                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.ink2)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Tirar \(t)")
+                        }
+                        .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 5)
+                        .background(Capsule().fill(Theme.paper2))
+                        .transition(.blurUp)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            TextField("nova tag, Enter para adicionar", text: $draft)
+                .textFieldStyle(.roundedBorder)
+                .font(Theme.sans(13))
+                .focused($focused)
+                .onSubmit(add)
+            HStack {
+                Text("O indexador não troca mais as tags desta foto.")
+                    .font(Theme.sans(11)).foregroundStyle(Theme.faint)
+                Spacer()
+                Button("Cancelar") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(saving ? "Salvando…" : "Salvar") {
+                    add()
+                    saving = true
+                    Task { await onSave(tags); dismiss() }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(saving)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+        .onAppear { focused = true }
+    }
+
+    private func add() {
+        let parts = draft.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
+        for p in parts where !tags.contains(p) { withAnimation(Theme.expo(0.4)) { tags.append(p) } }
+        draft = ""
     }
 }

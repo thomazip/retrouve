@@ -114,6 +114,7 @@ def index(sample: int | None = None, limit: int | None = None, progress=None, mo
         for r in gone:
             con.execute("delete from photos where id=?", (r["id"],))
             con.execute("delete from tags where photo_id=?", (r["id"],))
+            con.execute("delete from tags_edited where photo_id=?", (r["id"],))
             con.execute("delete from embeddings where photo_id=?", (r["id"],))
             (THUMBS / f"{r['id']}.jpg").unlink(missing_ok=True)
         report["removidas"] = len(gone)
@@ -175,8 +176,10 @@ def index(sample: int | None = None, limit: int | None = None, progress=None, mo
             tpath = THUMBS / f"{pid}.jpg"
             thumb.save(tpath, "JPEG", quality=82)
             tags, faces = vision.analyze(str(tpath))
-            con.execute("delete from tags where photo_id=?", (pid,))
-            con.executemany("insert into tags values (?,?,?)", [(pid, l, c) for l, c in tags])
+            # tags corrigidas à mão pelo Thomaz ficam como estão
+            if not con.execute("select 1 from tags_edited where photo_id=?", (pid,)).fetchone():
+                con.execute("delete from tags where photo_id=?", (pid,))
+                con.executemany("insert into tags values (?,?,?)", [(pid, l, c) for l, c in tags])
             con.execute("update photos set faces=? where id=?", (faces, pid))
             thumbs.append(thumb)
             ids.append(pid)

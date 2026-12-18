@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 from . import model
-from .busca import vectors, lock, search, similar, meta, detail, path_of, rediscover, invalidate
+from .busca import vectors, lock, search, similar, meta, detail, path_of, rediscover, invalidate, set_tags
 from .config import THUMBS, PORT, RAW_EXTENSIONS
 
 warnings.filterwarnings("ignore")
@@ -98,6 +98,15 @@ class Handler(BaseHTTPRequestHandler):
         if parts[:2] == ["api", "reindex"]:
             start_reindex()
             return self.json(reindex_state)
+        if len(parts) == 4 and parts[:2] == ["api", "photo"] and parts[3] == "tags":
+            # corrigir as tags de uma foto (só o índice muda; a foto não é tocada)
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                body = json.loads(self.rfile.read(n) or b"{}")
+                tags = set_tags(int(parts[2]), list(body.get("tags") or []))
+            except (KeyError, ValueError, TypeError):
+                return self.json({"erro": "foto ou tags inválidas"}, 400)
+            return self.json({"ok": True, "tags": tags})
         if parts[:2] == ["api", "reveal"]:
             path = path_of(int(parts[2]))
             if path:

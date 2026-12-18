@@ -141,6 +141,16 @@ final class Backend {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
+    /// POST com corpo JSON (ex.: corrigir as tags de uma foto).
+    func post<T: Decodable>(_ path: String, json body: [String: Any]) async throws -> T {
+        var r = URLRequest(url: Self.base.appending(path: path))
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, _) = try await session.data(for: r)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
     func data(_ path: String) async -> Data? {
         try? await session.data(from: Self.base.appending(path: path)).0
     }

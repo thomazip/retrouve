@@ -19,6 +19,10 @@ create table if not exists tags (
   photo_id integer not null, label text not null, conf real,
   primary key (photo_id, label)
 );
+-- fotos cujas tags foram corrigidas à mão: o indexador nunca sobrescreve essas tags
+create table if not exists tags_edited (
+  photo_id integer primary key, edited_at text
+);
 create table if not exists embeddings (
   photo_id integer primary key, vec blob not null
 );

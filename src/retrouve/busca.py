@@ -110,6 +110,25 @@ def meta():
                 "folders": [dict(r) for r in folders], "years": [dict(r) for r in years]}
 
 
+def set_tags(pid: int, tags: list[str]) -> list[str]:
+    """Troca as tags de uma foto pelas que o Thomaz escreveu (só no índice). Marca a foto para o indexador não sobrescrever."""
+    clean, seen = [], set()
+    for t in tags:
+        t = " ".join(str(t).split()).strip().lower()[:60]
+        if t and t not in seen:
+            seen.add(t); clean.append(t)
+    with lock:
+        if not con.execute("select 1 from photos where id=?", (pid,)).fetchone():
+            raise KeyError(pid)
+        con.execute("delete from tags where photo_id=?", (pid,))
+        con.executemany("insert into tags values (?,?,?)",
+                        [(pid, t, 1.0 - i * 0.001) for i, t in enumerate(clean)])
+        con.execute("insert into tags_edited values (?, datetime('now')) "
+                    "on conflict(photo_id) do update set edited_at=excluded.edited_at", (pid,))
+        con.commit()
+    return clean
+
+
 def detail(pid: int, keep_path=False):
     with lock:
         r = con.execute(f"select {FIELDS}, size, dup_of from photos where id=?", (pid,)).fetchone()
