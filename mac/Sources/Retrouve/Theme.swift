@@ -190,7 +190,7 @@ final class Palettes {
         Palette(id: "tinta", name: "Tinta (preto)",
                 ink: Color(hex: 0x24231C), ink2: Color(hex: 0x47443A), faint: Color(hex: 0x6E6959), accent: Color(hex: 0x24231C)),
     ]
-    private(set) var currentID: String = UserDefaults.standard.string(forKey: "paleta") ?? "tinta"
+    private(set) var currentID: String = UserDefaults.standard.string(forKey: "paleta") ?? "noite"
     var current: Palette { Self.all.first { $0.id == currentID } ?? Self.all.last! }
     func pick(_ id: String) {
         currentID = id
