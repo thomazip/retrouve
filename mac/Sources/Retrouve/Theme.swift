@@ -229,6 +229,7 @@ final class Zoom {
     var live: CGFloat = 1               // multiplicador durante a pinça
     var anchor: UnitPoint = .center     // ponto da janela que fica parado
     var commitTick = 0                  // pedido de assentar o zoom (⌘+ ⌘− ⌘0)
+    var panX: CGFloat = 0               // quanto a página ampliada andou para o lado
     var total: CGFloat { scale * live }
     func set(_ v: CGFloat) { scale = min(max(v, Self.range.lowerBound), Self.range.upperBound) }
     /// ⌘+ / ⌘− / ⌘0: mesmo caminho da pinça, centrado na janela.

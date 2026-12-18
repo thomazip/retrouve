@@ -8,8 +8,9 @@ struct ContentView: View {
     @State private var lastY: CGFloat = 0
     @State private var section = "redisc"
     @State private var bar = false          // menu flutuante (aparece ao rolar para cima)
-    @State private var scrollX: CGFloat = 0
     @State private var position = ScrollPosition()
+    @State private var magBase: CGFloat = 1      // pinça: parte do gesto que já virou página redesenhada
+    @State private var panMonitor: Any?
     @GestureState private var pinching = false   // volta a false quando a pinça termina ou é cancelada
     private var zoom: Zoom { Zoom.shared }
 
@@ -17,7 +18,9 @@ struct ContentView: View {
         ZStack {
             SkyBackground(scroll: scrollY)
 
-            main
+            // a moldura tem sempre o tamanho da janela: nada lá dentro (página ampliada, barra de rolagem)
+            // consegue empurrar a medida da janela, que é a base de todos os tamanhos
+            GeometryReader { _ in main }
 
             // abertura: o logo se escreve no meio enquanto o motor liga, depois sobe para o lugar dele
             if !store.ready {
@@ -77,8 +80,9 @@ struct ContentView: View {
         let m = store.metrics
         let zoomed = m.z > 1.001
         return ScrollViewReader { proxy in
-            // com zoom a página fica mais larga que a janela: rola nos dois sentidos (dois dedos em qualquer direção)
-            ScrollView(zoomed ? [.horizontal, .vertical] : .vertical) {
+            // a página rola só na vertical (assim só o que está na tela é desenhado, e o zoom assenta rápido);
+            // com zoom, ela anda para os lados pelo deslocamento panX (dois dedos, ver installPan)
+            ScrollView(.vertical) {
                 VStack(spacing: 0) {
                     header(proxy).id("top")
                     if store.ready {
@@ -95,12 +99,17 @@ struct ContentView: View {
                     }
                 }
                 .frame(width: zoomed ? m.W : nil)
-                .frame(maxWidth: zoomed ? nil : .infinity)
+                .offset(x: zoomed ? -zoom.panX : 0)
+                // a página ampliada passa da largura da janela, mas aqui ela "mede" só a largura da janela:
+                // assim não empurra a área de rolagem (antes isso fazia a página crescer sem parar)
+                .frame(width: zoomed ? m.w : nil, alignment: .leading)
+                .frame(maxWidth: .infinity)
                 .environment(\.uiZoom, m.z)
             }
             .scrollIndicators(.automatic)
             .scrollDisabled(!store.ready)
             .scrollPosition($position)
+            .clipped()
             // zoom de pinça: durante o gesto a tela é ampliada como imagem; ao soltar, a página é desenhada
             // de novo no tamanho novo (ver settleZoom)
             .scaleEffect(zoom.live, anchor: zoom.anchor)
@@ -109,14 +118,20 @@ struct ContentView: View {
                     .updating($pinching) { _, s, _ in s = true }
                     .onChanged { v in
                         guard store.ready, store.viewer == nil else { return }
-                        if zoom.live == 1 { zoom.anchor = v.startAnchor }
-                        zoom.live = min(max(v.magnification, Zoom.range.lowerBound / zoom.scale), Zoom.range.upperBound / zoom.scale)
+                        if zoom.live == 1 && magBase == 1 { zoom.anchor = v.startAnchor }
+                        zoom.live = min(max(v.magnification / magBase, Zoom.range.lowerBound / zoom.scale), Zoom.range.upperBound / zoom.scale)
+                        // a cada 20% de mudança a página é redesenhada já durante o gesto:
+                        // ao reduzir ela sempre preenche a tela, ao ampliar a nitidez chega antes de soltar
+                        if abs(zoom.live - 1) > 0.2 {
+                            settleZoom()
+                            magBase = v.magnification
+                        }
                     }
             )
-            .onChange(of: pinching) { _, p in if !p { settleZoom() } }
+            .onChange(of: pinching) { _, p in if !p { settleZoom(); magBase = 1 } }
+            .onAppear(perform: installPan)
             .onChange(of: zoom.commitTick) { _, _ in settleZoom() }
             .onScrollGeometryChange(for: CGPoint.self, of: { $0.contentOffset }) { _, o in
-                scrollX = max(0, o.x)
                 let y = o.y
                 scrollY = max(0, y)
                 let z = zoom.scale
@@ -163,13 +178,29 @@ struct ContentView: View {
         if new < 1.04 { new = 1 }
         let k = new / old
         let ax = zoom.anchor.x * store.viewport.width, ay = zoom.anchor.y * store.viewport.height
-        let x = new <= 1.001 ? 0 : max(0, (scrollX + ax) * k - ax)
+        let w = store.viewport.width
+        let x = new <= 1.001 ? 0 : min(max(0, (zoom.panX + ax) * k - ax), w * new - w)
         let y = max(0, (scrollY + ay) * k - ay)
         var t = Transaction(); t.disablesAnimations = true
         withTransaction(t) {
             zoom.set(new)
             zoom.live = 1
-            position.scrollTo(point: CGPoint(x: x, y: y))
+            zoom.panX = x
+            position.scrollTo(y: y)
+        }
+    }
+
+    /// Com zoom, dois dedos para os lados (ou na diagonal) andam pela página ampliada, com a inércia do trackpad.
+    /// O movimento vertical segue normal para a rolagem da página.
+    private func installPan() {
+        guard panMonitor == nil else { return }
+        panMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
+            let z = Zoom.shared
+            guard z.scale > 1.001, store.viewer == nil, e.scrollingDeltaX != 0 else { return e }
+            let k: CGFloat = e.hasPreciseScrollingDeltas ? 1 : 8
+            let w = store.viewport.width
+            z.panX = min(max(0, z.panX - e.scrollingDeltaX * k), w * z.scale - w)
+            return e
         }
     }
 
@@ -638,3 +669,4 @@ struct JustifiedRows {
         return rows
     }
 }
+
