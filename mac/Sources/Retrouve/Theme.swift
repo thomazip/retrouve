@@ -125,7 +125,7 @@ struct Metrics {
     var title: CGFloat { clamp(w * 0.044, 34, 78) }
     var search: CGFloat { clamp(w * 0.024, 22, 38) }
     var folder: CGFloat { clamp(w * 0.019, 19, 30) }
-    var gridMin: CGFloat { w < 760 ? 150 : (w < 1100 ? 190 : 220) }
+    var rowHeight: CGFloat { clamp(w * 0.2, 170, 380) }
     var gap: CGFloat { clamp(w * 0.016, 12, 26) }
     var strip: CGFloat { clamp(h * 0.13, 80, 140) }
     var logo: CGFloat { clamp(w * 0.27, 240, 420) }

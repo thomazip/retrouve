@@ -187,9 +187,10 @@ struct FlowLayout: Layout {
 
 // MARK: - Foto da grade
 
-/// Formato 4:5. No hover a foto cresce um pouco dentro da moldura e aparecem pasta e data.
+/// Tamanho vindo da linha justificada. No hover a foto cresce um pouco dentro da moldura e aparecem pasta e data.
 struct PhotoCell: View {
     let photo: Photo
+    let size: CGSize
     let hidden: Bool
     let ns: Namespace.ID
     var action: () -> Void
@@ -199,7 +200,7 @@ struct PhotoCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Color.clear
-                .aspectRatio(0.8, contentMode: .fit)
+                .frame(width: size.width, height: size.height)
                 .overlay {
                     if !hidden {
                         RemoteImage(path: "thumb/\(photo.id).jpg")
@@ -238,7 +239,7 @@ struct CapsButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) {
+            VStack(spacing: 0) {
                 HStack(spacing: 8) {
                     if let symbol {
                         Image(systemName: symbol)
@@ -248,9 +249,12 @@ struct CapsButton: View {
                     Text(title).contentTransition(.numericText())
                 }
                 .caps(14.5, color: active || hover ? Theme.ink : Theme.ink2)
+            }
+            .overlay(alignment: .bottom) {
                 Capsule().fill(Theme.ink)
                     .frame(width: active ? 18 : (hover ? 10 : 0), height: 2)
                     .opacity(active || hover ? 1 : 0)
+                    .offset(y: 8)
             }
             .contentShape(.rect)
         }

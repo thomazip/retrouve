@@ -47,6 +47,13 @@ struct ScriptLogo: View {
     @State private var stroke: CGFloat = 0
     @State private var ink: Double = 0
     private static let path = GlyphPath.make("Retrouve")
+    /// Meio da altura das minúsculas ("etrouve"), em fração da altura do logo, medido de cima.
+    static let midline: CGFloat = {
+        let b = path.boundingRect
+        let x = (NSFont(name: "PinyonScript-Regular", size: 150) ?? .systemFont(ofSize: 150)).xHeight
+        guard b.height > 0 else { return 0.5 }
+        return (-x / 2 - b.minY) / b.height
+    }()
     @MainActor private static var written = false
 
     var body: some View {

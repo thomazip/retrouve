@@ -116,9 +116,11 @@ struct ContentView: View {
                 }
                 .padding(.top, 34)
             } else {
-                ZStack {
+                ZStack(alignment: Alignment(horizontal: .center, vertical: .logoLine)) {
                     HStack(spacing: 30) { nav; Spacer(); refresh }
-                    ScriptLogo(width: m.logo).padding(.top, 4)
+                    ScriptLogo(width: m.logo)
+                        .alignmentGuide(.logoLine) { d in d.height * ScriptLogo.midline }
+                        .padding(.top, 4)
                 }
                 .padding(.top, 22)
             }
@@ -172,7 +174,7 @@ struct RediscoverSection: View {
                         RemoteImage(path: "full/\(hero.id)", placeholder: "thumb/\(hero.id).jpg")
                             .matchedGeometryEffect(id: "hero-\(hero.id)", in: ns)
                             .frame(width: size.width, height: size.height)
-                            .clipped()
+                            .clipShape(.rect(cornerRadius: 12))
                             .shadow(color: .black.opacity(0.24), radius: 34, y: 22)
                             .onTapGesture { store.open(store.sessionItems, store.sessionItems.firstIndex(of: hero) ?? 0, origin: "hero") }
                             .transition(.opacity)
@@ -377,12 +379,19 @@ struct ArchiveSection: View {
                     .padding(.vertical, 70)
                     .transition(.blurUp)
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: m.gridMin, maximum: 420), spacing: m.gap)], spacing: m.gap) {
-                    ForEach(Array(store.items.enumerated()), id: \.element.id) { i, p in
-                        PhotoCell(photo: p, hidden: store.isHidden(p.id, "grid"), ns: ns) {
-                            store.open(store.items, i, origin: "grid")
+                let rows = JustifiedRows.make(store.items, width: m.w - m.edge * 2, target: m.rowHeight, gap: m.gap)
+                LazyVStack(spacing: m.gap) {
+                    ForEach(rows) { row in
+                        HStack(alignment: .top, spacing: m.gap) {
+                            ForEach(row.cells, id: \.photo.id) { c in
+                                PhotoCell(photo: c.photo, size: CGSize(width: c.width, height: row.height),
+                                          hidden: store.isHidden(c.photo.id, "grid"), ns: ns) {
+                                    store.open(store.items, c.index, origin: "grid")
+                                }
+                            }
                         }
-                        .onAppear { if i >= store.items.count - 12 { Task { await store.more() } } }
+                        .frame(maxWidth: .infinity, alignment: row.last ? .leading : .center)
+                        .onAppear { if row.endIndex >= store.items.count - 12 { Task { await store.more() } } }
                         .transition(.blurUp)
                         .scrollIn()
                     }
@@ -446,5 +455,49 @@ struct YearButton: View {
         .buttonStyle(.plain)
         .onHover { h in withAnimation(Theme.expo(0.6)) { hover = h } }
         .animation(Theme.expo(0.8), value: on)
+    }
+}
+
+/// Linha do topo: o meio das letras minúsculas do logo, onde os botões se alinham.
+extension VerticalAlignment {
+    private enum LogoLine: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[VerticalAlignment.center] }
+    }
+    static let logoLine = VerticalAlignment(LogoLine.self)
+}
+
+/// Grade em linhas justificadas: cada foto mantém o sentido (horizontal deitada, vertical em pé, 4:5)
+/// e cada linha estica um pouco para fechar a largura.
+struct JustifiedRows {
+    struct Cell { let photo: Photo; let index: Int; let width: CGFloat }
+    struct Row: Identifiable { let id: Int; let cells: [Cell]; let height: CGFloat; let last: Bool; let endIndex: Int }
+
+    static func shape(_ p: Photo) -> CGFloat {
+        let r = p.ratio
+        if r < 0.97 { return 0.8 }          // verticais: todas 4:5
+        if r <= 1.03 { return 1 }           // quadradas
+        return min(r, 2.2)                  // horizontais no próprio formato (panorâmicas limitadas)
+    }
+
+    static func make(_ items: [Photo], width: CGFloat, target: CGFloat, gap: CGFloat) -> [Row] {
+        guard width > 0 else { return [] }
+        var rows: [Row] = []
+        var cur: [(Photo, Int, CGFloat)] = []
+        var sum: CGFloat = 0
+        func flush(last: Bool) {
+            guard !cur.isEmpty else { return }
+            let free = width - gap * CGFloat(cur.count - 1)
+            let h = last ? min(target, free / sum) : free / sum
+            rows.append(Row(id: cur[0].0.id, cells: cur.map { Cell(photo: $0.0, index: $0.1, width: ($0.2 * h).rounded(.down)) },
+                            height: h.rounded(), last: last, endIndex: cur.last!.1))
+            cur = []; sum = 0
+        }
+        for (i, p) in items.enumerated() {
+            let r = shape(p)
+            cur.append((p, i, r)); sum += r
+            if sum * target + gap * CGFloat(cur.count - 1) >= width { flush(last: false) }
+        }
+        flush(last: true)
+        return rows
     }
 }
