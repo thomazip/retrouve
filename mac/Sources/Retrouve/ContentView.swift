@@ -4,13 +4,38 @@ struct ContentView: View {
     @Environment(Store.self) private var store
     @Namespace private var ns
     @State private var scrollY: CGFloat = 0
+    @State private var lastY: CGFloat = 0
     @State private var section = "redisc"
+    @State private var bar = false          // menu flutuante (aparece ao rolar para cima)
 
     var body: some View {
         ZStack {
             SkyBackground(scroll: scrollY)
 
             main
+
+            // abertura: o logo se escreve no meio enquanto o motor liga, depois sobe para o lugar dele
+            if !store.ready {
+                VStack(spacing: 28) {
+                    ScriptLogo(width: store.metrics.logo * 1.25)
+                        .matchedGeometryEffect(id: "logo", in: ns)
+                    if let e = store.bootError {
+                        Text(e)
+                            .font(Theme.sans(15, .medium))
+                            .foregroundStyle(Theme.ink2)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 460)
+                            .transition(.blurUp)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(.identity)
+            }
+
+            if store.ready {
+                FloatingBar(visible: bar, section: section)
+                    .zIndex(5)
+            }
 
             if let v = store.viewer {
                 ViewerView(state: v, ns: ns)
@@ -49,24 +74,32 @@ struct ContentView: View {
                 VStack(spacing: 0) {
                     header(proxy).id("top")
                     if store.ready {
-                        RediscoverSection(ns: ns).id("redisc")
-                            .transition(.blurUp)
-                        ArchiveSection(ns: ns).id("archive")
-                            .padding(.top, store.metrics.section)
-                            .transition(.blurUp)
-                    } else {
-                        Loading(error: store.bootError)
-                            .frame(minHeight: store.viewport.height * 0.62)
-                            .transition(.opacity)
+                        Group {
+                            RediscoverSection(ns: ns).id("redisc")
+                            ArchiveSection(ns: ns).id("archive")
+                                .padding(.top, store.metrics.section)
+                        }
+                        // o resto do app entra depois que o logo chega no lugar
+                        .transition(.asymmetric(
+                            insertion: .modifier(active: BlurFade(t: 1, y: 30), identity: BlurFade(t: 0, y: 30))
+                                .animation(Theme.expo(1.2).delay(0.55)),
+                            removal: .opacity))
                     }
                 }
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.automatic)
+            .scrollDisabled(!store.ready)
             .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in
                 scrollY = max(0, y)
                 let s = y > store.viewport.height * 0.8 ? "archive" : "redisc"
                 if s != section { section = s }
+                // menu flutuante: some ao descer, volta ao subir; no topo da página não precisa dele
+                let d = y - lastY
+                var show = bar
+                if y < 220 { show = false } else if d < -5 { show = true } else if d > 5 { show = false }
+                if abs(d) > 5 || y < 220 { lastY = y }
+                if show != bar { withAnimation(Theme.expo(0.7)) { bar = show } }
             }
             .onChange(of: store.ready) { _, ready in
                 guard ready else { return }
@@ -76,6 +109,7 @@ struct ContentView: View {
                     NSApp.keyWindow?.makeFirstResponder(nil)
                     // um link retrouve:// que chegou enquanto o motor ligava já deixou o destino guardado
                     if let t = store.scrollTarget {
+                        try? await Task.sleep(for: .milliseconds(900))
                         withAnimation(Theme.glide(1.1)) { proxy.scrollTo(t, anchor: .top) }
                     } else {
                         proxy.scrollTo("top", anchor: .top)
@@ -96,11 +130,9 @@ struct ContentView: View {
     private func header(_ proxy: ScrollViewProxy) -> some View {
         let m = store.metrics
         let nav = Group {
-            CapsButton(title: "Redescobrir", active: section == "redisc") {
-                withAnimation(Theme.glide(1.0)) { proxy.scrollTo("top", anchor: .top) }
-            }
+            CapsButton(title: "Redescobrir", active: section == "redisc") { store.scrollTarget = "top" }
             CapsButton(title: store.meta.map { "Arquivo · \(fmt($0.total))" } ?? "Arquivo", active: section == "archive") {
-                withAnimation(Theme.glide(1.0)) { proxy.scrollTo("archive", anchor: .top) }
+                store.scrollTarget = "archive"
             }
         }
         let refresh = CapsButton(title: "Atualizar", symbol: "arrow.clockwise", spinning: store.reindexing) {
@@ -108,23 +140,35 @@ struct ContentView: View {
         }
         .help("Relê a pasta Photos: tira do índice as fotos apagadas, acha as que mudaram de pasta e lê as novas. Não mexe nas fotos. (⌘R)")
 
+        // o logo do topo só existe depois da abertura (ele chega voando do meio da janela)
+        let logo = Group {
+            if store.ready {
+                ScriptLogo(width: m.logo).matchedGeometryEffect(id: "logo", in: ns)
+            } else {
+                Color.clear.frame(width: m.logo, height: m.logo * ScriptLogo.aspect)
+            }
+        }
+        // menu entra depois do logo, descendo de leve
+        let menuIn = BlurFade(t: store.ready ? 0 : 1, y: -10, blur: 6)
+
         return Group {
             if m.compact {
                 VStack(spacing: 14) {
-                    ScriptLogo(width: m.logo)
-                    HStack(spacing: 26) { nav; refresh }
+                    logo
+                    HStack(spacing: 26) { nav; refresh }.modifier(menuIn)
                 }
                 .padding(.top, 34)
             } else {
                 ZStack(alignment: Alignment(horizontal: .center, vertical: .logoLine)) {
-                    HStack(spacing: 30) { nav; Spacer(); refresh }
-                    ScriptLogo(width: m.logo)
+                    HStack(spacing: 30) { nav; Spacer(); refresh }.modifier(menuIn)
+                    logo
                         .alignmentGuide(.logoLine) { d in d.height * ScriptLogo.midline }
                         .padding(.top, 4)
                 }
                 .padding(.top, 22)
             }
         }
+        .animation(Theme.expo(1.1).delay(0.7), value: store.ready)
         .padding(.leading, max(96, m.edge))
         .padding(.trailing, m.edge)
         // ao rolar, o topo fica para trás mais devagar e se desfaz
@@ -132,28 +176,42 @@ struct ContentView: View {
             let s = max(0, -p.frame(in: .scrollView).minY)
             return c
                 .offset(y: s * 0.35)
-                .opacity(1 - min(s / 300, 1) * 0.85)
+                .opacity(1 - min(s / 260, 1))
                 .blur(radius: min(s / 45, 6))
         }
     }
 }
 
-// MARK: - Enquanto o motor liga (sem animação em loop)
+// MARK: - Menu flutuante: some ao descer a página, volta ao subir (como o topo do portfólio)
 
-struct Loading: View {
-    var error: String?
+struct FloatingBar: View {
+    @Environment(Store.self) private var store
+    let visible: Bool
+    let section: String
+
     var body: some View {
-        Group {
-            if let error {
-                Text(error)
-                    .font(Theme.sans(15, .medium))
-                    .foregroundStyle(Theme.ink2)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 460)
-            } else {
-                Text("abrindo o arquivo").caps(12.5).reveal(delay: 1.4)
+        VStack {
+            HStack(spacing: 22) {
+                CapsButton(title: "Redescobrir", size: 12, active: section == "redisc") { store.scrollTarget = "top" }
+                CapsButton(title: store.meta.map { "Arquivo · \(fmt($0.total))" } ?? "Arquivo", size: 12, active: section == "archive") {
+                    store.scrollTarget = "archive"
+                }
+                ScriptLogo(width: 104).padding(.horizontal, 6)
+                CapsButton(title: "Buscar", size: 12, symbol: "magnifyingglass") {
+                    store.scrollTarget = "archive"; store.focusSearchTick += 1
+                }
+                CapsButton(title: "Atualizar", size: 12, symbol: "arrow.clockwise", spinning: store.reindexing) {
+                    Task { await store.refreshIndex() }
+                }
             }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            .glassEffect(.regular.tint(Theme.paper.opacity(0.5)), in: .capsule)
+            .padding(.top, 14)
+            Spacer()
         }
+        .modifier(BlurFade(t: visible ? 0 : 1, y: -70, blur: 4))
+        .allowsHitTesting(visible)
     }
 }
 
@@ -183,19 +241,16 @@ struct RediscoverSection: View {
                 .frame(width: size.width, height: size.height)
                 .id(hero.id)
                 .transition(.blurUp)
-                // ao rolar, a foto sobe mais devagar que a página e encolhe de leve
-                .visualEffect { c, p in
-                    let s = max(0, -p.frame(in: .scrollView).minY + 140)
-                    return c.offset(y: s * 0.16).scaleEffect(1 - min(s, 900) * 0.00005)
-                }
+                .scrollOut()
                 .padding(.top, clamp(m.h * 0.04, 16, 44))
 
+                ZStack {   // o título velho e o novo ocupam o mesmo lugar durante a troca
                 VStack(spacing: clamp(m.h * 0.018, 10, 18)) {
-                    RevealWords(parts: [("\(cleanFolder(s.folder)),", Theme.ink), ("em \(dayMonth(s.day))", Theme.ink2)],
-                                font: Theme.sans(m.title, .medium), size: m.title, tracking: -m.title * 0.034, delay: 0.15)
+                    RiseTitle(parts: [("\(cleanFolder(s.folder)),", Theme.ink), ("em \(dayMonth(s.day))", Theme.ink2)],
+                              font: Theme.sans(m.title, .medium), size: m.title, tracking: -m.title * 0.034, delay: 0.1 + intro)
                     Text("\(ago(s.days_ago)) · \(fmt(s.n)) fotografias · \(s.day.prefix(4))")
                         .caps(12.5)
-                        .reveal(delay: 0.5, y: 10)
+                        .reveal(delay: 0.55 + intro, y: 10)
                     Button {
                         spin += 1
                         Task { await store.rediscover() }
@@ -213,15 +268,18 @@ struct RediscoverSection: View {
                     .glassEffect(.regular.tint(Theme.paper.opacity(0.55)).interactive(), in: .capsule)
                     .help("Sortear outra sessão (⌘N)")
                     .padding(.top, 4)
-                    .reveal(delay: 0.6, y: 10)
+                    .reveal(delay: 0.65 + intro, y: 10)
                 }
                 .padding(.top, clamp(m.h * 0.045, 20, 56))
                 .padding(.horizontal, m.edge)
                 .id(s.key)
-                .transition(.opacity)
+                .transition(.opacity.animation(Theme.expo(0.4)))
+                }
+                .scrollOut()
 
                 strip(m)
                     .padding(.top, clamp(m.h * 0.06, 28, 72))
+                    .scrollOut()
 
                 Text("Ao fundo: John Constable, Estudo de nuvens, c. 1822 · domínio público")
                     .caps(10, color: Theme.ink2.opacity(0.8))
@@ -229,6 +287,12 @@ struct RediscoverSection: View {
                     .scrollIn(y: 16, blur: 3)
             }
         }
+    }
+
+    /// Na abertura, espera o logo chegar no lugar antes de mostrar o título.
+    private var intro: Double {
+        guard let t = store.readyAt else { return 0 }
+        return max(0, 0.7 - Date().timeIntervalSince(t))
     }
 
     /// A foto do topo cabe na janela junto com o título e o botão, sem rolar.
@@ -247,7 +311,7 @@ struct RediscoverSection: View {
                     StripThumb(photo: p, height: m.strip, hidden: store.isHidden(p.id, "strip"), ns: ns) {
                         store.open(store.sessionItems, i, origin: "strip")
                     }
-                    .reveal(delay: 0.55 + Double(i) * 0.045, y: 14)
+                    .reveal(delay: 0.6 + intro + Double(i) * 0.04, y: 14)
                 }
             }
             .padding(.horizontal, m.edge)

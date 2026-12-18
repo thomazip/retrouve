@@ -47,6 +47,8 @@ struct ScriptLogo: View {
     @State private var stroke: CGFloat = 0
     @State private var ink: Double = 0
     private static let path = GlyphPath.make("Retrouve")
+    /// Altura ÷ largura do logo.
+    static let aspect: CGFloat = { let b = path.boundingRect; return b.height / max(b.width, 1) }()
     /// Meio da altura das minúsculas ("etrouve"), em fração da altura do logo, medido de cima.
     static let midline: CGFloat = {
         let b = path.boundingRect

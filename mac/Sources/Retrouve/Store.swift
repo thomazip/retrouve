@@ -16,6 +16,7 @@ struct ViewerState: Equatable {
 final class Store {
     // motor
     var ready = false
+    var readyAt: Date?
     var bootError: String?
 
     // arquivo
@@ -59,12 +60,17 @@ final class Store {
     // MARK: início
 
     func boot() async {
+        let start = Date()
         do {
             try await api.start()
             await loadMeta()
             await rediscover()
             await reset()
-            withAnimation(Theme.expo(1.3)) { ready = true }
+            // o logo leva ~2,8 s para se escrever; o app só abre depois disso, mesmo se o motor já estava ligado
+            let wait = 2.9 - Date().timeIntervalSince(start)
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            readyAt = Date()
+            withAnimation(Theme.glide(1.1)) { ready = true }
         } catch {
             bootError = error.localizedDescription
         }

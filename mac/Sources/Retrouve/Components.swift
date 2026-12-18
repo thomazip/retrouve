@@ -63,7 +63,21 @@ struct ScrollIn: ViewModifier {
     }
 }
 
+/// Some aos poucos conforme sai pelo topo da janela, para não brigar com o que passa por cima.
+struct ScrollOut: ViewModifier {
+    func body(content: Content) -> some View {
+        content.scrollTransition(topLeading: .interactive.threshold(.visible(0.98)), bottomTrailing: .identity) { c, phase in
+            let v = max(0, -phase.value)
+            return c
+                .opacity(1 - v)
+                .blur(radius: 5 * v)
+                .scaleEffect(1 - v * 0.03)
+        }
+    }
+}
+
 extension View {
+    func scrollOut() -> some View { modifier(ScrollOut()) }
     func reveal(delay: Double = 0, y: CGFloat = 18, duration: Double = 1.1) -> some View {
         modifier(Reveal(delay: delay, y: y, duration: duration))
     }
@@ -90,6 +104,40 @@ struct RevealWords: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Título que sobe de trás de uma linha invisível, todas as palavras juntas, e assenta.
+/// (Diferente do portfólio, que desfoca palavra por palavra da esquerda para a direita.)
+struct RiseTitle: View {
+    let parts: [(String, Color)]
+    let font: Font
+    var size: CGFloat
+    var tracking: CGFloat = 0
+    var delay: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var on = false
+
+    var body: some View {
+        let words = parts.flatMap { p in p.0.split(separator: " ").map { (String($0), p.1) } }
+        FlowLayout(spacing: size * 0.24, lineSpacing: 0) {
+            ForEach(Array(words.enumerated()), id: \.offset) { _, w in
+                Text(w.0)
+                    .font(font)
+                    .tracking(tracking)
+                    .foregroundStyle(w.1)
+                    .padding(.bottom, size * 0.12)          // espaço para o "ç" e o "j" não serem cortados
+                    .offset(y: on ? 0 : size * 1.15)
+                    .opacity(on ? 1 : 0)
+                    .clipped()
+                    .padding(.bottom, -size * 0.12)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .onAppear {
+            if reduceMotion { on = true; return }
+            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 1.25).delay(delay)) { on = true }
+        }
     }
 }
 
@@ -231,6 +279,7 @@ struct PhotoCell: View {
 
 struct CapsButton: View {
     let title: String
+    var size: CGFloat = 14.5
     var active = false
     var symbol: String? = nil
     var spinning = false
@@ -243,12 +292,12 @@ struct CapsButton: View {
                 HStack(spacing: 8) {
                     if let symbol {
                         Image(systemName: symbol)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: size * 0.9, weight: .semibold))
                             .symbolEffect(.rotate, options: .repeating, isActive: spinning)
                     }
                     Text(title).contentTransition(.numericText())
                 }
-                .caps(14.5, color: active || hover ? Theme.ink : Theme.ink2)
+                .caps(size, color: active || hover ? Theme.ink : Theme.ink2)
             }
             .overlay(alignment: .bottom) {
                 Capsule().fill(Theme.ink)
