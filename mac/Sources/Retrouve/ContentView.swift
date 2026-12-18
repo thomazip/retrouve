@@ -10,6 +10,7 @@ struct ContentView: View {
     @State private var bar = false          // menu flutuante (aparece ao rolar para cima)
     @Environment(\.displayScale) private var screenScale
     @State private var zoomMonitor: Any?
+    @GestureState private var pinching = false   // volta a false quando a pinça termina ou é cancelada
     private var zoom: Zoom { Zoom.shared }
 
     var body: some View {
@@ -96,22 +97,18 @@ struct ContentView: View {
             .scrollDisabled(!store.ready)
             // zoom de pinça (só amplia, o layout não muda). Ao soltar, o app desenha na resolução do zoom:
             // letras, traços e o nome continuam nítidos em vez de virar imagem esticada.
-            .environment(\.displayScale, screenScale * zoom.scale)
+            .environment(\.displayScale, screenScale * crispStep)
             .scaleEffect(zoom.total, anchor: zoom.anchor)
             .simultaneousGesture(
                 MagnifyGesture()
+                    .updating($pinching) { _, s, _ in s = true }
                     .onChanged { v in
                         guard store.ready, store.viewer == nil else { return }
                         if zoom.scale <= 1.001 && zoom.live == 1 { zoom.anchor = v.startAnchor }
                         zoom.live = min(max(v.magnification, Zoom.range.lowerBound / zoom.scale), Zoom.range.upperBound / zoom.scale)
                     }
-                    .onEnded { _ in
-                        let t = zoom.total
-                        var tr = Transaction(); tr.disablesAnimations = true
-                        withTransaction(tr) { zoom.set(t); zoom.live = 1 }
-                        if zoom.scale < 1.04 { withAnimation(Theme.expo(0.5)) { zoom.set(1) } }
-                    }
             )
+            .onChange(of: pinching) { _, p in if !p { settleZoom() } }
             .onAppear(perform: installZoomPan)
             .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in
                 scrollY = max(0, y)
@@ -146,6 +143,19 @@ struct ContentView: View {
                 store.scrollTarget = nil
             }
         }
+    }
+
+    /// Resolução de desenho: acompanha o zoom em degraus de meio passo (também durante a pinça),
+    /// para letras e traços continuarem nítidos sem redesenhar o app a cada quadro.
+    private var crispStep: CGFloat { max(1, (zoom.total * 2).rounded(.up) / 2) }
+
+    /// Fim da pinça (terminada ou cancelada): assenta o zoom; perto de 1, volta ao tamanho normal.
+    private func settleZoom() {
+        guard zoom.live != 1 else { return }
+        let t = zoom.total
+        var tr = Transaction(); tr.disablesAnimations = true
+        withTransaction(tr) { zoom.set(t); zoom.live = 1 }
+        if zoom.scale < 1.04 { withAnimation(Theme.expo(0.5)) { zoom.set(1) } }
     }
 
     /// Com zoom, dois dedos para os lados andam pela tela ampliada (para cima e para baixo a página rola normalmente).
@@ -302,7 +312,8 @@ struct RediscoverSection: View {
                         .padding(.horizontal, 18).padding(.vertical, 9)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.tint(Theme.paper.opacity(0.55)).interactive(), in: .capsule)
+                    // o vidro fica só no fundo: o texto por cima é desenhado como o resto (nítido no zoom)
+                    .background(Capsule().fill(.clear).glassEffect(.regular.tint(Theme.paper.opacity(0.55)).interactive(), in: .capsule))
                     .help("Sortear outra sessão (⌘N)")
                     .padding(.top, 4)
                     .reveal(delay: 0.65 + intro, y: 10)
