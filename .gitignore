@@ -17,3 +17,7 @@ design/lancador-applescript.app/
 
 # fontes baixadas para testar (licenças variadas)
 design/logo-opcoes/fontes/
+
+# macOS e ferramentas locais
+.DS_Store
+.impeccable/
