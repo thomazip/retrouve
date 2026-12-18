@@ -79,18 +79,44 @@ def sha1(p: Path) -> str:
     return h.hexdigest()
 
 
-def index(sample: int | None = None, limit: int | None = None) -> None:
+def index(sample: int | None = None, limit: int | None = None, progress=None, model_lock=None) -> dict:
+    """progress(dict) recebe o andamento (usado pelo botão "Atualizar" da interface)."""
+    report = {"fase": "procurando", "novas": 0, "removidas": 0, "movidas": 0, "feitas": 0, "total": 0, "erros": 0}
+    say = (lambda **k: (report.update(k), progress(dict(report)))) if progress else (lambda **k: report.update(k))
+    say()
     con = db.connect()
     files = find_files()
     present = {str(p) for p in files}
+    full_run = sample is None and limit is None
 
-    # Tira do índice (não do disco!) o que sumiu da biblioteca.
-    for row in con.execute("select id, path from photos").fetchall():
-        if row["path"] not in present and sample is None and limit is None:
-            con.execute("delete from photos where id=?", (row["id"],))
-            con.execute("delete from tags where photo_id=?", (row["id"],))
-            con.execute("delete from embeddings where photo_id=?", (row["id"],))
-            (THUMBS / f"{row['id']}.jpg").unlink(missing_ok=True)
+    # Fotos que mudaram de pasta: mesmo nome e mesmo tamanho -> só troca o caminho (mantém busca e miniatura).
+    rows = con.execute("select id, path, filename, size from photos").fetchall()
+    gone = [r for r in rows if r["path"] not in present]
+    indexed = {r["path"] for r in rows}
+    if full_run and gone:
+        by_key = {}
+        for r in gone:
+            by_key.setdefault((r["filename"], r["size"]), []).append(r)
+        for p in files:
+            if str(p) in indexed:
+                continue
+            st = p.stat()
+            cand = by_key.get((nfc(p.name), st.st_size))
+            if cand:
+                r = cand.pop()
+                rel = p.relative_to(LIBRARY)
+                con.execute("update photos set path=?, folder=?, mtime=? where id=?",
+                            (str(p), nfc(rel.parts[0]) if len(rel.parts) > 1 else "", st.st_mtime, r["id"]))
+                gone.remove(r)
+                report["movidas"] += 1
+
+        # Tira do índice (não do disco!) o que sumiu da biblioteca.
+        for r in gone:
+            con.execute("delete from photos where id=?", (r["id"],))
+            con.execute("delete from tags where photo_id=?", (r["id"],))
+            con.execute("delete from embeddings where photo_id=?", (r["id"],))
+            (THUMBS / f"{r['id']}.jpg").unlink(missing_ok=True)
+        report["removidas"] = len(gone)
     con.commit()
 
     known = {r["path"]: (r["size"], r["mtime"]) for r in con.execute(
@@ -103,9 +129,13 @@ def index(sample: int | None = None, limit: int | None = None) -> None:
     if limit:
         todo = todo[:limit]
 
-    print(f"Biblioteca: {len(files)} arquivos · já indexados: {len(files) - len([p for p in files if known.get(str(p)) != (p.stat().st_size, p.stat().st_mtime)])} · a fazer agora: {len(todo)}")
+    print(f"Biblioteca: {len(files)} arquivos · já indexados: {len(files) - len(todo)} · a fazer agora: {len(todo)}"
+          f" · movidas: {report['movidas']} · removidas: {report['removidas']}")
+    say(fase="indexando", total=len(todo), novas=len(todo))
     if not todo:
-        return
+        refresh_dups(con)
+        say(fase="pronto")
+        return report
     model.load()
     t0, done, errors = time.time(), 0, 0
     for i in range(0, len(todo), BATCH):
@@ -151,12 +181,27 @@ def index(sample: int | None = None, limit: int | None = None) -> None:
             thumbs.append(thumb)
             ids.append(pid)
         if thumbs:
-            vecs = model.embed_images(thumbs).astype(np.float16)
+            if model_lock:
+                with model_lock:
+                    vecs = model.embed_images(thumbs).astype(np.float16)
+            else:
+                vecs = model.embed_images(thumbs).astype(np.float16)
             con.executemany("insert or replace into embeddings values (?,?)",
                             [(pid, v.tobytes()) for pid, v in zip(ids, vecs)])
         con.commit()  # cada lote salvo: pode interromper a qualquer momento
         done += len(ids)
         rate = done / (time.time() - t0)
         left = (len(todo) - i - len(batch)) / rate if rate else 0
+        say(feitas=min(i + BATCH, len(todo)), erros=errors)
         print(f"  {min(i + BATCH, len(todo))}/{len(todo)} · {rate:.1f} fotos/s · faltam ~{left/60:.0f} min", flush=True)
+    refresh_dups(con)
+    say(fase="pronto", feitas=len(todo), erros=errors)
     print(f"Pronto: {done} indexadas, {errors} com erro, em {(time.time() - t0)/60:.1f} min.")
+    return report
+
+
+def refresh_dups(con) -> None:
+    """Cópia idêntica fica escondida atrás da primeira; se a primeira sumiu, a cópia volta a aparecer."""
+    con.execute("update photos set dup_of=(select min(p2.id) from photos p2 "
+                "where p2.sha1=photos.sha1 and p2.id<photos.id)")
+    con.commit()

@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 from . import model
-from .busca import vectors, lock, search, similar, meta, detail, path_of, rediscover
+from .busca import vectors, lock, search, similar, meta, detail, path_of, rediscover, invalidate
 from .config import THUMBS, PORT, RAW_EXTENSIONS
 
 warnings.filterwarnings("ignore")
@@ -59,8 +59,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(f.read_bytes(), "image/jpeg", cache=True) if f.exists() else self.json({}, 404)
             if parts[0] == "fonts" and len(parts) == 2:
                 f = UI.parent / "fonts" / Path(parts[1]).name
-                ctype = "text/css" if f.suffix == ".css" else "font/woff2"
-                return self.send(f.read_bytes(), ctype, cache=True) if f.exists() else self.json({}, 404)
+                css = f.suffix == ".css"
+                return self.send(f.read_bytes(), "text/css" if css else "font/woff2", cache=not css) if f.exists() else self.json({}, 404)
+            if u.path == "/api/reindex":
+                return self.json(reindex_state)
             if parts[0] in ("full", "api"):
                 with lock:
                     return self.route(u, q, parts)
@@ -87,7 +89,12 @@ class Handler(BaseHTTPRequestHandler):
         self.json({"erro": "não encontrado"}, 404)
 
     def do_POST(self):
+        global last_hit
+        last_hit = time.time()
         parts = urlparse(self.path).path.strip("/").split("/")
+        if parts[:2] == ["api", "reindex"]:
+            start_reindex()
+            return self.json(reindex_state)
         if parts[:2] == ["api", "reveal"]:
             path = path_of(int(parts[2]))
             if path:
@@ -97,6 +104,28 @@ class Handler(BaseHTTPRequestHandler):
 
 
 last_hit = time.time()
+reindex_state = {"fase": "parado"}
+
+
+def start_reindex():
+    """Botão "Atualizar": relê a pasta Photos em segundo plano. Só mexe no índice, nunca nas fotos."""
+    if reindex_state.get("fase") in ("procurando", "indexando"):
+        return
+    reindex_state.clear(); reindex_state["fase"] = "procurando"
+
+    def run():
+        from .indexer import index
+        def progress(r):
+            global last_hit
+            last_hit = time.time()  # não fecha por inatividade no meio da atualização
+            reindex_state.clear(); reindex_state.update(r)
+        try:
+            index(progress=progress, model_lock=lock)
+        except Exception as ex:
+            reindex_state.clear(); reindex_state.update(fase="erro", erro=str(ex))
+        finally:
+            invalidate()
+    threading.Thread(target=run, daemon=True).start()
 
 
 def serve(idle_minutes: int | None = None):

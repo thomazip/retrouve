@@ -26,6 +26,12 @@ def vectors():
         return _cache["ids"], _cache["V"]
 
 
+def invalidate():
+    """Depois de reindexar: recarrega os vetores na próxima busca."""
+    with lock:
+        _cache["n"] = -1
+
+
 def row(r, keep_path=False) -> dict:
     d = dict(r)
     if not keep_path:
