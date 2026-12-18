@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// O nome do app: "RETROUVE" na letra larga do macOS (SF Pro Expanded), bem espaçada.
+/// O nome do app: "RETROUVE" em Kalnia (caixa alta, traço que abre nas pontas, alto contraste; licença OFL).
 /// Na abertura surge do desfoque com as letras afastadas, que se aproximam devagar até assentar (como um título de cinema).
 /// Isso acontece uma vez só; depois (topo, menu flutuante, janela mudando de tamanho) aparece pronto.
 struct TitleMark: View {
@@ -21,13 +21,13 @@ struct TitleMark: View {
     }
 
     /// Altura da linha do nome para um tamanho de letra (reserva o espaço antes de ele chegar).
-    static func height(_ size: CGFloat) -> CGFloat { size * 1.2 }
+    static func height(_ size: CGFloat) -> CGFloat { size * 1.15 }
 
     var body: some View {
-        HStack(spacing: size * (on ? 0.28 : 0.95)) {
+        HStack(spacing: size * (on ? 0.05 : 0.6)) {
             ForEach(Array("RETROUVE".enumerated()), id: \.offset) { _, c in
                 Text(String(c))
-                    .font(.system(size: size, weight: .semibold).width(.expanded))
+                    .font(.custom("Kalnia-Medium", size: size))
                     .foregroundStyle(color)
             }
         }

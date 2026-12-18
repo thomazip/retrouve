@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct ContentView: View {
     @Environment(Store.self) private var store
@@ -195,7 +196,7 @@ struct FloatingBar: View {
                 CapsButton(title: store.meta.map { "Arquivo · \(fmt($0.total))" } ?? "Arquivo", size: 12, active: section == "archive") {
                     store.scrollTarget = "archive"
                 }
-                TitleMark(size: 13).padding(.horizontal, 8)
+                TitleMark(size: 17).padding(.horizontal, 8)
                 CapsButton(title: "Buscar", size: 12, symbol: "magnifyingglass") {
                     store.scrollTarget = "archive"; store.focusSearchTick += 1
                 }
@@ -353,6 +354,9 @@ struct ArchiveSection: View {
     @Environment(Store.self) private var store
     let ns: Namespace.ID
     @FocusState private var searchFocused: Bool
+    /// O campo só vira editável quando a pessoa clica nele ou aperta ⌘F; antes é só a aparência dele.
+    /// Assim o macOS não consegue dar foco a ele sozinho e rolar a página ao abrir o app.
+    @State private var searchActive = false
 
     var body: some View {
         @Bindable var store = store
@@ -361,14 +365,28 @@ struct ArchiveSection: View {
             // busca
             HStack(alignment: .center, spacing: 16) {
                 Image(systemName: "magnifyingglass").font(.system(size: m.search * 0.62)).foregroundStyle(Theme.ink2)
-                TextField("", text: $store.query, prompt: Text("procure uma cena, um gesto, uma luz").foregroundColor(Theme.ink2.opacity(0.55)))
-                    .textFieldStyle(.plain)
-                    .font(Theme.sans(m.search))
-                    .tracking(-0.6)
-                    .foregroundStyle(Theme.ink)
-                    .focused($searchFocused)
-                    .onChange(of: store.query) { _, _ in store.queryChanged() }
-                    .onSubmit { store.queryChanged() }
+                if searchActive || !store.query.isEmpty {
+                    TextField("", text: $store.query, prompt: Text("procure uma cena, um gesto, uma luz").foregroundColor(Theme.ink2.opacity(0.55)))
+                        .textFieldStyle(.plain)
+                        .font(Theme.sans(m.search))
+                        .tracking(-0.6)
+                        .foregroundStyle(Theme.ink)
+                        .focused($searchFocused)
+                        .onChange(of: store.query) { _, _ in store.queryChanged() }
+                        .onSubmit { store.queryChanged() }
+                        .onAppear { searchFocused = true }
+                        .onChange(of: searchFocused) { _, f in if !f && store.query.isEmpty { searchActive = false } }
+                } else {
+                    Text("procure uma cena, um gesto, uma luz")
+                        .font(Theme.sans(m.search))
+                        .tracking(-0.6)
+                        .foregroundStyle(Theme.ink2.opacity(0.55))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
+                        .onTapGesture { searchActive = true }
+                        .onHover { h in if h { NSCursor.iBeam.push() } else { NSCursor.pop() } }
+                        .accessibilityAddTraits(.isSearchField)
+                }
                 if !store.query.isEmpty {
                     Button { store.query = ""; store.queryChanged() } label: {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 20)).foregroundStyle(Theme.ink2)
@@ -388,7 +406,7 @@ struct ArchiveSection: View {
             .animation(Theme.expo(0.8), value: searchFocused)
             .animation(Theme.expo(0.5), value: store.query.isEmpty)
             .frame(maxWidth: 880)
-            .onChange(of: store.focusSearchTick) { _, _ in searchFocused = true }
+            .onChange(of: store.focusSearchTick) { _, _ in searchActive = true; searchFocused = true }
             .scrollIn()
 
             // pastas

@@ -17,7 +17,7 @@ enum Theme {
     static func glide(_ d: Double = 0.9) -> Animation { .timingCurve(0.76, 0, 0.24, 1, duration: d) }
 
     static func registerFonts() {
-        for name in ["Switzer-Regular", "Switzer-Medium", "Switzer-Semibold", "PinyonScript-Regular"] {
+        for name in ["Switzer-Regular", "Switzer-Medium", "Switzer-Semibold", "PinyonScript-Regular", "Kalnia-Medium"] {
             let url = Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
                 ?? Bundle.main.url(forResource: name, withExtension: "ttf")
             if let url { CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) }
@@ -128,6 +128,6 @@ struct Metrics {
     var rowHeight: CGFloat { clamp(w * 0.2, 170, 380) }
     var gap: CGFloat { clamp(w * 0.016, 12, 26) }
     var strip: CGFloat { clamp(h * 0.13, 80, 140) }
-    var mark: CGFloat { clamp(w * 0.026, 24, 42) }   // tamanho da letra do nome no topo
+    var mark: CGFloat { clamp(w * 0.035, 30, 54) }   // tamanho da letra do nome no topo
     var compact: Bool { w < 1000 }
 }
