@@ -10,8 +10,11 @@ enum Theme {
     static let ink2 = Color(red: 0.278, green: 0.267, blue: 0.227)    // #47443A
     static let faint = Color(red: 0.431, green: 0.412, blue: 0.349)   // #6E6959
 
-    static let spring = Animation.spring(response: 0.5, dampingFraction: 0.86)
-    static let softSpring = Animation.spring(response: 0.7, dampingFraction: 0.9)
+    // Movimento (o mesmo do portfólio): expo-out para entradas e hovers, in-out para trocas de lugar.
+    static let spring = Animation.spring(response: 0.55, dampingFraction: 1)
+    static let softSpring = Animation.spring(response: 0.85, dampingFraction: 1)
+    static func expo(_ d: Double = 0.9) -> Animation { .timingCurve(0.16, 1, 0.3, 1, duration: d) }
+    static func glide(_ d: Double = 0.9) -> Animation { .timingCurve(0.76, 0, 0.24, 1, duration: d) }
 
     static func registerFonts() {
         for name in ["Switzer-Regular", "Switzer-Medium", "Switzer-Semibold", "PinyonScript-Regular"] {
@@ -34,10 +37,6 @@ extension View {
     /// Rótulo em maiúsculas espaçadas (menus, datas, contagens).
     func caps(_ size: CGFloat = 12, color: Color = Theme.ink2) -> some View {
         font(Theme.sans(size, .semibold)).tracking(size * 0.13).textCase(.uppercase).foregroundStyle(color)
-    }
-    /// Halo de papel bem suave: deixa as letras legíveis sobre as nuvens sem desenhar caixas.
-    func paperHalo() -> some View {
-        shadow(color: Theme.paper.opacity(0.95), radius: 7).shadow(color: Theme.paper.opacity(0.6), radius: 2)
     }
 }
 
@@ -101,9 +100,9 @@ struct SkyBackground: View {
                         .clipped()
                 }
                 LinearGradient(stops: [
-                    .init(color: Theme.paper.opacity(0.14), location: 0),
-                    .init(color: Theme.paper.opacity(0.34), location: 0.3),
-                    .init(color: Theme.paper.opacity(0.52), location: 0.75),
+                    .init(color: Theme.paper.opacity(0.24), location: 0),
+                    .init(color: Theme.paper.opacity(0.40), location: 0.3),
+                    .init(color: Theme.paper.opacity(0.56), location: 0.75),
                 ], startPoint: .top, endPoint: .bottom)
             }
         }
@@ -113,4 +112,22 @@ struct SkyBackground: View {
             withAnimation(.easeInOut(duration: 38).repeatForever(autoreverses: true)) { drift = true }
         }
     }
+}
+
+func clamp(_ v: CGFloat, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat { min(max(v, lo), hi) }
+
+/// Tamanhos e espaços que seguem a janela (nada de espaço fixo entre as partes).
+struct Metrics {
+    var w: CGFloat
+    var h: CGFloat
+    var edge: CGFloat { clamp(w * 0.04, 20, 72) }
+    var section: CGFloat { clamp(h * 0.16, 64, 200) }
+    var title: CGFloat { clamp(w * 0.044, 34, 78) }
+    var search: CGFloat { clamp(w * 0.024, 22, 38) }
+    var folder: CGFloat { clamp(w * 0.019, 19, 30) }
+    var gridMin: CGFloat { w < 760 ? 150 : (w < 1100 ? 190 : 220) }
+    var gap: CGFloat { clamp(w * 0.016, 12, 26) }
+    var strip: CGFloat { clamp(h * 0.13, 80, 140) }
+    var logo: CGFloat { clamp(w * 0.27, 240, 420) }
+    var compact: Bool { w < 1000 }
 }

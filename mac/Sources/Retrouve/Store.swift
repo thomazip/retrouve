@@ -6,6 +6,8 @@ struct ViewerState: Equatable {
     var list: [Photo]
     var index: Int
     var origin: String
+    var openedId: Int          // a foto que foi clicada (só ela volta voando para o lugar)
+    var dir = 0                // última direção (← -1, → 1), para deslizar a troca
     var current: Photo { list[index] }
     static func == (a: Self, b: Self) -> Bool { a.origin == b.origin && a.current.id == b.current.id && a.list.count == b.list.count }
 }
@@ -21,6 +23,7 @@ final class Store {
     var items: [Photo] = []
     var total = 0
     var loading = false
+    var refreshing = false     // nova busca a caminho: a grade antiga fica esmaecida até chegar a nova
     var done = false
     var query = ""
     var folder: String?
@@ -40,6 +43,13 @@ final class Store {
     var focusSearchTick = 0
     var scrollTarget: String?
     var viewport = CGSize(width: 1440, height: 900)
+    var metrics: Metrics { Metrics(w: viewport.width, h: viewport.height) }
+
+    /// A foto some do lugar enquanto está aberta (ela "voa" para a foto aberta e volta).
+    func isHidden(_ id: Int, _ origin: String) -> Bool {
+        guard let v = viewer else { return false }
+        return v.origin == origin && v.openedId == id && v.current.id == id
+    }
 
     private var seq = 0
     private var searchTask: Task<Void, Never>?
@@ -54,7 +64,7 @@ final class Store {
             await loadMeta()
             await rediscover()
             await reset()
-            withAnimation(Theme.softSpring) { ready = true }
+            withAnimation(Theme.expo(1.3)) { ready = true }
         } catch {
             bootError = error.localizedDescription
         }
@@ -72,7 +82,7 @@ final class Store {
         guard let r: Rediscover = try? await api.get("api/rediscover", q), let s = r.session else { return }
         let hero = r.items.first(where: { $0.ratio > 1 }) ?? r.items.first
         if let hero { _ = await ImageStore.shared.image("thumb/\(hero.id).jpg") }
-        withAnimation(Theme.softSpring) {
+        withAnimation(Theme.expo(1.0)) {
             session = s
             sessionItems = r.items
             self.hero = hero
@@ -82,32 +92,37 @@ final class Store {
 
     // MARK: arquivo (busca, pastas, anos, parecidas)
 
+    /// Nova busca: a grade antiga fica (esmaecida) até a nova chegar, e aí uma troca pela outra.
     func reset() async {
         seq += 1
-        items = []; total = 0; done = false; loading = false
-        await more()
+        done = false; loading = false
+        await more(replace: true)
     }
 
-    func more() async {
-        guard !loading, !done else { return }
+    func more(replace: Bool = false) async {
+        guard !loading, replace || !done else { return }
         loading = true
+        withAnimation(Theme.expo(0.5)) { refreshing = replace }
         let s = seq
+        let offset = replace ? 0 : items.count
         var page: Page?
         if let sim = similarTo {
-            page = items.isEmpty ? try? await api.get("api/similar/\(sim.id)") : Page(total: total, items: [])
+            page = offset == 0 ? try? await api.get("api/similar/\(sim.id)") : Page(total: total, items: [])
         } else {
-            var q = ["q": query.trimmingCharacters(in: .whitespaces), "offset": "\(items.count)", "limit": "120"]
+            var q = ["q": query.trimmingCharacters(in: .whitespaces), "offset": "\(offset)", "limit": "120"]
             if let folder { q["folder"] = folder }
             if let year { q["year"] = year }
             page = try? await api.get("api/search", q)
         }
         guard s == seq else { return }   // resposta de uma busca antiga
         loading = false
-        guard let page else { done = true; return }
-        total = page.total
-        if page.items.isEmpty { done = true }
-        items.append(contentsOf: page.items)
-        if items.count >= total { done = true }
+        guard let page else { done = true; withAnimation(Theme.expo(0.5)) { refreshing = false }; return }
+        withAnimation(Theme.expo(0.9)) {
+            refreshing = false
+            total = page.total
+            if replace { items = page.items } else { items.append(contentsOf: page.items) }
+        }
+        if page.items.isEmpty || items.count >= total { done = true }
     }
 
     func queryChanged() {
@@ -134,7 +149,7 @@ final class Store {
 
     var statusLine: String {
         if let s = similarTo { return "Parecidas com \(s.filename ?? "esta foto")" }
-        if loading && items.isEmpty && !query.isEmpty { return "Procurando…" }
+        if refreshing && !query.isEmpty { return "Procurando…" }
         if !query.isEmpty { return "\(fmt(total)) encontradas para “\(query)”" }
         if folder != nil || year != nil { return "\(fmt(total)) fotografias" }
         return ""
@@ -143,7 +158,7 @@ final class Store {
     // MARK: foto aberta
 
     func open(_ list: [Photo], _ index: Int, origin: String) {
-        withAnimation(Theme.spring) { viewer = ViewerState(list: list, index: index, origin: origin) }
+        withAnimation(Theme.expo(0.75)) { viewer = ViewerState(list: list, index: index, origin: origin, openedId: list[index].id) }
     }
 
     func step(_ d: Int) {
@@ -151,13 +166,13 @@ final class Store {
         let j = v.index + d
         guard j >= 0, j < v.list.count else { return }
         v.index = j
-        var t = Transaction(); t.disablesAnimations = true
-        withTransaction(t) { viewer = v }
+        v.dir = d
+        withAnimation(Theme.expo(0.6)) { viewer = v }
         if v.origin == "grid", j > items.count - 8 { Task { await more() } }
     }
 
     func closeViewer() {
-        withAnimation(Theme.spring) { viewer = nil }
+        withAnimation(Theme.expo(0.7)) { viewer = nil }
     }
 
     func reveal(_ id: Int) { Task { let _: OK? = try? await api.post("api/reveal/\(id)") } }
@@ -191,12 +206,12 @@ final class Store {
 
     func show(_ msg: String, hold: Bool = false) {
         toastTask?.cancel()
-        withAnimation(Theme.spring) { toast = msg }
+        withAnimation(Theme.expo(0.8)) { toast = msg }
         guard !hold else { return }
         toastTask = Task {
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
-            withAnimation(Theme.spring) { toast = nil }
+            withAnimation(Theme.expo(0.8)) { toast = nil }
         }
     }
 

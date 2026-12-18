@@ -10,11 +10,7 @@ struct ContentView: View {
         ZStack {
             SkyBackground(scroll: scrollY)
 
-            if store.ready {
-                main.transition(.opacity.combined(with: .scale(scale: 0.985)))
-            } else {
-                Splash(error: store.bootError).transition(.opacity)
-            }
+            main
 
             if let v = store.viewer {
                 ViewerView(state: v, ns: ns)
@@ -33,8 +29,10 @@ struct ContentView: View {
                         .padding(.horizontal, 22).padding(.vertical, 13)
                         .glassEffect(.regular.tint(Theme.paper.opacity(0.35)), in: .capsule)
                         .padding(.bottom, 28)
+                        .id(t)
+                        .transition(.blurUp)
                 }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(.blurUp)
                 .zIndex(30)
                 .allowsHitTesting(false)
             }
@@ -50,75 +48,110 @@ struct ContentView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     header(proxy).id("top")
-                    RediscoverSection(ns: ns).id("redisc")
-                    ArchiveSection(ns: ns).id("archive")
+                    if store.ready {
+                        RediscoverSection(ns: ns).id("redisc")
+                            .transition(.blurUp)
+                        ArchiveSection(ns: ns).id("archive")
+                            .padding(.top, store.metrics.section)
+                            .transition(.blurUp)
+                    } else {
+                        Loading(error: store.bootError)
+                            .frame(minHeight: store.viewport.height * 0.62)
+                            .transition(.opacity)
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.automatic)
             .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in
                 scrollY = max(0, y)
-                let s = y > 700 ? "archive" : "redisc"
-                if s != section { withAnimation(.easeOut(duration: 0.2)) { section = s } }
+                let s = y > store.viewport.height * 0.8 ? "archive" : "redisc"
+                if s != section { section = s }
             }
-            .onAppear {
-                // o macOS dá foco ao campo de busca ao abrir e rola até ele; o app começa no topo
+            .onChange(of: store.ready) { _, ready in
+                guard ready else { return }
+                // o macOS dá foco ao campo de busca quando ele aparece e rola até ele; o app começa no topo
                 Task {
-                    try? await Task.sleep(for: .milliseconds(120))
+                    try? await Task.sleep(for: .milliseconds(60))
                     NSApp.keyWindow?.makeFirstResponder(nil)
                     // um link retrouve:// que chegou enquanto o motor ligava já deixou o destino guardado
-                    proxy.scrollTo(store.scrollTarget ?? "top", anchor: .top)
+                    if let t = store.scrollTarget {
+                        withAnimation(Theme.glide(1.1)) { proxy.scrollTo(t, anchor: .top) }
+                    } else {
+                        proxy.scrollTo("top", anchor: .top)
+                    }
                     store.scrollTarget = nil
                 }
             }
             .onChange(of: store.scrollTarget) { _, t in
-                guard let t else { return }
-                withAnimation(Theme.softSpring) { proxy.scrollTo(t, anchor: .top) }
+                guard let t, store.ready else { return }
+                withAnimation(Theme.glide(1.0)) { proxy.scrollTo(t, anchor: .top) }
                 store.scrollTarget = nil
             }
         }
     }
 
+    // MARK: topo
+
     private func header(_ proxy: ScrollViewProxy) -> some View {
-        ZStack {
-            HStack(spacing: 30) {
-                CapsButton(title: "Redescobrir", active: section == "redisc") {
-                    withAnimation(Theme.softSpring) { proxy.scrollTo("redisc", anchor: .top) }
-                }
-                CapsButton(title: "Arquivo · \(fmt(store.meta?.total ?? 0))", active: section == "archive") {
-                    withAnimation(Theme.softSpring) { proxy.scrollTo("archive", anchor: .top) }
-                }
-                Spacer()
-                CapsButton(title: "Atualizar", symbol: "arrow.clockwise", spinning: store.reindexing) {
-                    Task { await store.refreshIndex() }
-                }
-                .help("Relê a pasta Photos: tira do índice as fotos apagadas, acha as que mudaram de pasta e lê as novas. Não mexe nas fotos. (⌘R)")
+        let m = store.metrics
+        let nav = Group {
+            CapsButton(title: "Redescobrir", active: section == "redisc") {
+                withAnimation(Theme.glide(1.0)) { proxy.scrollTo("top", anchor: .top) }
             }
-            ScriptLogo(width: 400)
-                .padding(.top, 4)
+            CapsButton(title: store.meta.map { "Arquivo · \(fmt($0.total))" } ?? "Arquivo", active: section == "archive") {
+                withAnimation(Theme.glide(1.0)) { proxy.scrollTo("archive", anchor: .top) }
+            }
         }
-        .padding(.leading, 96)      // espaço dos botões da janela
-        .padding(.trailing, 48)
-        .padding(.top, 22)
+        let refresh = CapsButton(title: "Atualizar", symbol: "arrow.clockwise", spinning: store.reindexing) {
+            Task { await store.refreshIndex() }
+        }
+        .help("Relê a pasta Photos: tira do índice as fotos apagadas, acha as que mudaram de pasta e lê as novas. Não mexe nas fotos. (⌘R)")
+
+        return Group {
+            if m.compact {
+                VStack(spacing: 14) {
+                    ScriptLogo(width: m.logo)
+                    HStack(spacing: 26) { nav; refresh }
+                }
+                .padding(.top, 34)
+            } else {
+                ZStack {
+                    HStack(spacing: 30) { nav; Spacer(); refresh }
+                    ScriptLogo(width: m.logo).padding(.top, 4)
+                }
+                .padding(.top, 22)
+            }
+        }
+        .padding(.leading, max(96, m.edge))
+        .padding(.trailing, m.edge)
+        // ao rolar, o topo fica para trás mais devagar e se desfaz
+        .visualEffect { c, p in
+            let s = max(0, -p.frame(in: .scrollView).minY)
+            return c
+                .offset(y: s * 0.35)
+                .opacity(1 - min(s / 300, 1) * 0.85)
+                .blur(radius: min(s / 45, 6))
+        }
     }
 }
 
-// MARK: - Abertura enquanto o motor liga
+// MARK: - Enquanto o motor liga (sem animação em loop)
 
-struct Splash: View {
+struct Loading: View {
     var error: String?
     var body: some View {
-        VStack(spacing: 26) {
-            ScriptLogo(width: 520, replayOnHover: false)
+        Group {
             if let error {
-                Text(error).font(Theme.sans(15, .medium)).foregroundStyle(Theme.ink2).multilineTextAlignment(.center)
+                Text(error)
+                    .font(Theme.sans(15, .medium))
+                    .foregroundStyle(Theme.ink2)
+                    .multilineTextAlignment(.center)
                     .frame(maxWidth: 460)
             } else {
-                Text("abrindo o arquivo").caps(12.5)
-                    .phaseAnimator([0.45, 1]) { v, p in v.opacity(p) } animation: { _ in .easeInOut(duration: 1.1) }
+                Text("abrindo o arquivo").caps(12.5).reveal(delay: 1.4)
             }
         }
-        .paperHalo()
     }
 }
 
@@ -130,37 +163,37 @@ struct RediscoverSection: View {
     @State private var spin = 0
 
     var body: some View {
+        let m = store.metrics
         VStack(spacing: 0) {
             if let s = store.session, let hero = store.hero {
-                let (w, h) = heroSize(hero)
-                    ZStack {
-                        if store.viewer?.origin != "hero" || store.viewer?.current.id != hero.id {
-                            RemoteImage(path: "full/\(hero.id)", placeholder: "thumb/\(hero.id).jpg")
-                                .matchedGeometryEffect(id: "hero-\(hero.id)", in: ns)
-                                .frame(width: w, height: h)
-                                .clipped()
-                                .shadow(color: .black.opacity(0.28), radius: 34, y: 24)
-                                .onTapGesture { store.open(store.sessionItems, store.sessionItems.firstIndex(of: hero) ?? 0, origin: "hero") }
-                                .transition(.asymmetric(
-                                    insertion: .opacity.combined(with: .scale(scale: 0.96)).combined(with: .offset(y: 18)),
-                                    removal: .opacity))
-                                .id(hero.id)
-                        } else {
-                            Color.clear.frame(width: w, height: h)
-                        }
+                let size = heroSize(hero, m)
+                ZStack {
+                    if !store.isHidden(hero.id, "hero") {
+                        RemoteImage(path: "full/\(hero.id)", placeholder: "thumb/\(hero.id).jpg")
+                            .matchedGeometryEffect(id: "hero-\(hero.id)", in: ns)
+                            .frame(width: size.width, height: size.height)
+                            .clipped()
+                            .shadow(color: .black.opacity(0.24), radius: 34, y: 22)
+                            .onTapGesture { store.open(store.sessionItems, store.sessionItems.firstIndex(of: hero) ?? 0, origin: "hero") }
+                            .transition(.opacity)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 34)
+                }
+                .frame(width: size.width, height: size.height)
+                .id(hero.id)
+                .transition(.blurUp)
+                // ao rolar, a foto sobe mais devagar que a página e encolhe de leve
+                .visualEffect { c, p in
+                    let s = max(0, -p.frame(in: .scrollView).minY + 140)
+                    return c.offset(y: s * 0.16).scaleEffect(1 - min(s, 900) * 0.00005)
+                }
+                .padding(.top, clamp(m.h * 0.04, 16, 44))
 
-                VStack(spacing: 14) {
-                    (Text("\(cleanFolder(s.folder)), ") + Text("em \(dayMonth(s.day))").foregroundStyle(Theme.ink2))
-                        .font(Theme.sans(64, .medium))
-                        .tracking(-2.2)
-                        .foregroundStyle(Theme.ink)
-                        .multilineTextAlignment(.center)
-                        .contentTransition(.opacity)
-                        .paperHalo()
-                    Text("\(ago(s.days_ago)) · \(fmt(s.n)) fotografias · \(s.day.prefix(4))").caps(12.5).paperHalo()
+                VStack(spacing: clamp(m.h * 0.018, 10, 18)) {
+                    RevealWords(parts: [("\(cleanFolder(s.folder)),", Theme.ink), ("em \(dayMonth(s.day))", Theme.ink2)],
+                                font: Theme.sans(m.title, .medium), size: m.title, tracking: -m.title * 0.034, delay: 0.15)
+                    Text("\(ago(s.days_ago)) · \(fmt(s.n)) fotografias · \(s.day.prefix(4))")
+                        .caps(12.5)
+                        .reveal(delay: 0.5, y: 10)
                     Button {
                         spin += 1
                         Task { await store.rediscover() }
@@ -177,45 +210,47 @@ struct RediscoverSection: View {
                     .buttonStyle(.plain)
                     .glassEffect(.regular.tint(Theme.paper.opacity(0.55)).interactive(), in: .capsule)
                     .help("Sortear outra sessão (⌘N)")
-                    .padding(.top, 6)
+                    .padding(.top, 4)
+                    .reveal(delay: 0.6, y: 10)
                 }
-                .padding(.top, 40)
-                .padding(.horizontal, 48)
+                .padding(.top, clamp(m.h * 0.045, 20, 56))
+                .padding(.horizontal, m.edge)
                 .id(s.key)
-                .transition(.opacity.combined(with: .offset(y: 8)))
+                .transition(.opacity)
 
-                strip
-                    .padding(.top, 38)
+                strip(m)
+                    .padding(.top, clamp(m.h * 0.06, 28, 72))
 
                 Text("Ao fundo: John Constable, Estudo de nuvens, c. 1822 · domínio público")
                     .caps(10, color: Theme.ink2.opacity(0.8))
-                    .paperHalo()
-                    .padding(.top, 26)
+                    .padding(.top, clamp(m.h * 0.03, 14, 34))
+                    .scrollIn(y: 16, blur: 3)
             }
         }
-        .padding(.bottom, 40)
     }
 
-    /// A foto do topo cabe na janela: título e botão aparecem sem rolar.
-    private func heroSize(_ p: Photo) -> (CGFloat, CGFloat) {
-        let maxW = min(store.viewport.width - 96, 1180)
-        let maxH = max(300, store.viewport.height - 330)
+    /// A foto do topo cabe na janela junto com o título e o botão, sem rolar.
+    private func heroSize(_ p: Photo, _ m: Metrics) -> CGSize {
+        let top: CGFloat = m.compact ? 185 : 140
+        let maxW = min(m.w - m.edge * 2, 1180)
+        let maxH = max(260, m.h - top - m.title * 1.25 - 150)
         let w = min(maxW, maxH * p.ratio)
-        return (w, w / p.ratio)
+        return CGSize(width: w, height: w / p.ratio)
     }
 
-    private var strip: some View {
+    private func strip(_ m: Metrics) -> some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 12) {
+            HStack(spacing: clamp(m.w * 0.009, 8, 14)) {
                 ForEach(Array(store.sessionItems.prefix(16).enumerated()), id: \.element.id) { i, p in
-                    StripThumb(photo: p, hidden: store.viewer?.origin == "strip" && store.viewer?.current.id == p.id, ns: ns) {
+                    StripThumb(photo: p, height: m.strip, hidden: store.isHidden(p.id, "strip"), ns: ns) {
                         store.open(store.sessionItems, i, origin: "strip")
                     }
+                    .reveal(delay: 0.55 + Double(i) * 0.045, y: 14)
                 }
             }
-            .padding(.horizontal, 48)
-            .padding(.vertical, 14)
-            .frame(minWidth: store.viewport.width)
+            .padding(.horizontal, m.edge)
+            .padding(.vertical, 16)
+            .frame(minWidth: m.w)
         }
         .scrollIndicators(.never)
     }
@@ -223,6 +258,7 @@ struct RediscoverSection: View {
 
 struct StripThumb: View {
     let photo: Photo
+    let height: CGFloat
     let hidden: Bool
     let ns: Namespace.ID
     var action: () -> Void
@@ -230,16 +266,17 @@ struct StripThumb: View {
 
     var body: some View {
         Color.clear
-            .frame(width: 112 * photo.ratio, height: 112)
+            .frame(width: height * photo.ratio, height: height)
             .overlay {
                 if !hidden {
-                    RemoteImage(path: "thumb/\(photo.id).jpg").matchedGeometryEffect(id: "strip-\(photo.id)", in: ns)
+                    RemoteImage(path: "thumb/\(photo.id).jpg")
+                        .scaleEffect(hover ? 1.06 : 1)
+                        .matchedGeometryEffect(id: "strip-\(photo.id)", in: ns)
                 }
             }
-            .clipShape(.rect(cornerRadius: 2))
-            .shadow(color: .black.opacity(hover ? 0.25 : 0.1), radius: hover ? 14 : 4, y: hover ? 9 : 2)
-            .offset(y: hover ? -4 : 0)
-            .onHover { h in withAnimation(Theme.spring) { hover = h } }
+            .clipShape(.rect(cornerRadius: 3))
+            .shadow(color: .black.opacity(hover ? 0.2 : 0.08), radius: hover ? 14 : 4, y: hover ? 8 : 2)
+            .onHover { h in withAnimation(Theme.expo(h ? 0.9 : 0.6)) { hover = h } }
             .onTapGesture(perform: action)
     }
 }
@@ -253,13 +290,14 @@ struct ArchiveSection: View {
 
     var body: some View {
         @Bindable var store = store
+        let m = store.metrics
         VStack(spacing: 0) {
             // busca
             HStack(alignment: .center, spacing: 16) {
-                Image(systemName: "magnifyingglass").font(.system(size: 22, weight: .regular)).foregroundStyle(Theme.ink2)
+                Image(systemName: "magnifyingglass").font(.system(size: m.search * 0.62)).foregroundStyle(Theme.ink2)
                 TextField("", text: $store.query, prompt: Text("procure uma cena, um gesto, uma luz").foregroundColor(Theme.ink2.opacity(0.55)))
                     .textFieldStyle(.plain)
-                    .font(Theme.sans(34))
+                    .font(Theme.sans(m.search))
                     .tracking(-0.6)
                     .foregroundStyle(Theme.ink)
                     .focused($searchFocused)
@@ -270,27 +308,33 @@ struct ArchiveSection: View {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 20)).foregroundStyle(Theme.ink2)
                     }
                     .buttonStyle(.plain)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(.blurUp)
                 }
             }
             .padding(.bottom, 12)
             .overlay(alignment: .bottom) {
-                Rectangle().fill(searchFocused ? Theme.ink : Theme.ink2.opacity(0.55)).frame(height: searchFocused ? 1.5 : 1)
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(Theme.ink2.opacity(0.45)).frame(height: 1)
+                    Rectangle().fill(Theme.ink).frame(height: 1.5)
+                        .scaleEffect(x: searchFocused ? 1 : 0, anchor: .leading)
+                }
             }
-            .animation(Theme.spring, value: searchFocused)
-            .animation(Theme.spring, value: store.query.isEmpty)
+            .animation(Theme.expo(0.8), value: searchFocused)
+            .animation(Theme.expo(0.5), value: store.query.isEmpty)
             .frame(maxWidth: 880)
             .onChange(of: store.focusSearchTick) { _, _ in searchFocused = true }
+            .scrollIn()
 
             // pastas
-            FlowLayout(spacing: 26, lineSpacing: 6) {
-                FolderButton(title: "Todas", count: store.meta?.total ?? 0, on: store.folder == nil) { store.pick(folder: nil) }
+            FlowLayout(spacing: clamp(m.w * 0.018, 16, 28), lineSpacing: 6) {
+                FolderButton(title: "Todas", count: store.meta?.total ?? 0, size: m.folder, on: store.folder == nil) { store.pick(folder: nil) }
                 ForEach(store.meta?.folders ?? [], id: \.self) { f in
-                    FolderButton(title: cleanFolder(f.folder), count: f.n, on: store.folder == f.folder) { store.pick(folder: f.folder) }
+                    FolderButton(title: cleanFolder(f.folder), count: f.n, size: m.folder, on: store.folder == f.folder) { store.pick(folder: f.folder) }
                 }
             }
             .frame(maxWidth: 1180)
-            .padding(.top, 40)
+            .padding(.top, clamp(m.h * 0.05, 24, 48))
+            .scrollIn()
 
             // anos
             FlowLayout(spacing: 26) {
@@ -299,7 +343,8 @@ struct ArchiveSection: View {
                     YearButton(title: y, on: store.year == y) { store.pick(year: y) }
                 }
             }
-            .padding(.top, 22)
+            .padding(.top, clamp(m.h * 0.025, 14, 26))
+            .scrollIn()
 
             // situação
             HStack(spacing: 14) {
@@ -309,40 +354,41 @@ struct ArchiveSection: View {
                     .contentTransition(.numericText())
                 if store.similarTo != nil {
                     Button("voltar") { store.clearSimilar() }.buttonStyle(.plain).caps(12, color: Theme.ink)
+                        .transition(.blurUp)
                 }
             }
-            .paperHalo()
             .frame(minHeight: 30)
-            .padding(.top, 46)
-            .padding(.bottom, 26)
-            .animation(Theme.spring, value: store.statusLine)
+            .padding(.top, clamp(m.h * 0.05, 24, 52))
+            .padding(.bottom, clamp(m.h * 0.03, 16, 30))
+            .animation(Theme.expo(0.7), value: store.statusLine)
 
-            grid
+            grid(m)
         }
-        .padding(.horizontal, 56)
-        .padding(.top, 60)
-        .padding(.bottom, 120)
+        .padding(.horizontal, m.edge)
+        .padding(.bottom, clamp(m.h * 0.15, 60, 160))
     }
 
-    private var grid: some View {
+    private func grid(_ m: Metrics) -> some View {
         Group {
             if store.items.isEmpty && !store.loading {
                 Text(store.query.isEmpty ? "Nenhuma foto aqui ainda." : "Nada parecido com isso. Tente descrever a cena de outro jeito.")
                     .font(Theme.sans(22, .medium))
                     .foregroundStyle(Theme.ink2)
-                    .paperHalo()
                     .padding(.vertical, 70)
+                    .transition(.blurUp)
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 420), spacing: 24)], spacing: 22) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: m.gridMin, maximum: 420), spacing: m.gap)], spacing: m.gap) {
                     ForEach(Array(store.items.enumerated()), id: \.element.id) { i, p in
-                        PhotoCell(photo: p, hidden: store.viewer?.origin == "grid" && store.viewer?.current.id == p.id, ns: ns) {
+                        PhotoCell(photo: p, hidden: store.isHidden(p.id, "grid"), ns: ns) {
                             store.open(store.items, i, origin: "grid")
                         }
                         .onAppear { if i >= store.items.count - 12 { Task { await store.more() } } }
-                        .transition(.opacity.combined(with: .offset(y: 14)))
+                        .transition(.blurUp)
+                        .scrollIn()
                     }
                 }
-                .animation(Theme.softSpring, value: store.items.count)
+                .opacity(store.refreshing ? 0.4 : 1)
+                .blur(radius: store.refreshing ? 3 : 0)
             }
         }
     }
@@ -351,6 +397,7 @@ struct ArchiveSection: View {
 struct FolderButton: View {
     let title: String
     let count: Int
+    let size: CGFloat
     let on: Bool
     var action: () -> Void
     @State private var hover = false
@@ -359,24 +406,24 @@ struct FolderButton: View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(title)
-                    .font(Theme.sans(28, .medium))
-                    .tracking(-0.5)
+                    .font(Theme.sans(size, .medium))
+                    .tracking(-size * 0.018)
                     .foregroundStyle(on || hover ? Theme.ink : Theme.ink2)
                     .overlay(alignment: .bottom) {
                         Rectangle().fill(Theme.ink).frame(height: 1.5).offset(y: 5)
-                            .scaleEffect(x: on ? 1 : 0, anchor: .leading)
+                            .scaleEffect(x: on ? 1 : (hover ? 0.35 : 0), anchor: .leading)
+                            .opacity(on ? 1 : 0.5)
                     }
                 Text(fmt(count))
                     .font(Theme.sans(11, .semibold))
                     .foregroundStyle(Theme.ink2.opacity(0.8))
-                    .baselineOffset(14)
+                    .baselineOffset(size * 0.5)
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .paperHalo()
-        .onHover { h in withAnimation(.easeOut(duration: 0.2)) { hover = h } }
-        .animation(Theme.spring, value: on)
+        .onHover { h in withAnimation(Theme.expo(0.6)) { hover = h } }
+        .animation(Theme.expo(0.8), value: on)
     }
 }
 
@@ -391,12 +438,13 @@ struct YearButton: View {
             Text(title)
                 .caps(13.5, color: on || hover ? Theme.ink : Theme.ink2)
                 .overlay(alignment: .bottom) {
-                    Rectangle().fill(Theme.ink).frame(height: 1.2).offset(y: 4).scaleEffect(x: on ? 1 : 0)
+                    Rectangle().fill(Theme.ink).frame(height: 1.2).offset(y: 4)
+                        .scaleEffect(x: on ? 1 : (hover ? 0.35 : 0))
+                        .opacity(on ? 1 : 0.5)
                 }
         }
         .buttonStyle(.plain)
-        .paperHalo()
-        .onHover { h in withAnimation(.easeOut(duration: 0.2)) { hover = h } }
-        .animation(Theme.spring, value: on)
+        .onHover { h in withAnimation(Theme.expo(0.6)) { hover = h } }
+        .animation(Theme.expo(0.8), value: on)
     }
 }

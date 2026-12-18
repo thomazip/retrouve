@@ -1,38 +1,149 @@
 import SwiftUI
 import AppKit
 
-/// Imagem vinda do motor local. Mostra a miniatura enquanto a foto inteira carrega.
+// MARK: - Revelar: sair do desfoque, subir um pouco e assentar (expo-out)
+
+/// t = 0 visível, t = 1 escondido (desfocado, transparente e deslocado).
+struct BlurFade: ViewModifier {
+    var t: Double
+    var y: CGFloat = 18
+    var x: CGFloat = 0
+    var blur: CGFloat = 10
+    func body(content: Content) -> some View {
+        content
+            .opacity(1 - t)
+            .blur(radius: blur * t)
+            .offset(x: x * t, y: y * t)
+    }
+}
+
+extension AnyTransition {
+    /// Entra saindo do desfoque e sobe; sai só desbotando.
+    static var blurUp: AnyTransition {
+        .asymmetric(insertion: .modifier(active: BlurFade(t: 1), identity: BlurFade(t: 0)), removal: .opacity)
+    }
+    /// Desliza de lado saindo do desfoque (troca de foto).
+    static func blurSlide(_ x: CGFloat) -> AnyTransition {
+        .modifier(active: BlurFade(t: 1, y: 0, x: x, blur: 8), identity: BlurFade(t: 0, y: 0, x: x, blur: 8))
+    }
+}
+
+/// Aparece uma vez, quando a vista surge na tela.
+struct Reveal: ViewModifier {
+    var delay: Double = 0
+    var y: CGFloat = 18
+    var duration: Double = 1.1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var on = false
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(BlurFade(t: on ? 0 : 1, y: y))
+            .onAppear {
+                guard !on else { return }
+                if reduceMotion { on = true; return }
+                withAnimation(Theme.expo(duration).delay(delay)) { on = true }
+            }
+    }
+}
+
+/// Entra conforme a rolagem traz a vista de baixo para dentro da janela (preso à rolagem, sem salto).
+struct ScrollIn: ViewModifier {
+    var y: CGFloat = 40
+    var blur: CGFloat = 6
+    func body(content: Content) -> some View {
+        content.scrollTransition(topLeading: .identity, bottomTrailing: .interactive.threshold(.visible(0.25))) { c, phase in
+            let v = max(0, phase.value)
+            return c
+                .opacity(1 - v * 0.85)
+                .blur(radius: blur * v)
+                .scaleEffect(1 - v * 0.04)
+                .offset(y: y * v)
+        }
+    }
+}
+
+extension View {
+    func reveal(delay: Double = 0, y: CGFloat = 18, duration: Double = 1.1) -> some View {
+        modifier(Reveal(delay: delay, y: y, duration: duration))
+    }
+    func scrollIn(y: CGFloat = 40, blur: CGFloat = 6) -> some View { modifier(ScrollIn(y: y, blur: blur)) }
+}
+
+/// Título que entra palavra por palavra, cada uma saindo do desfoque (como o título do portfólio).
+struct RevealWords: View {
+    let parts: [(String, Color)]
+    let font: Font
+    var size: CGFloat
+    var tracking: CGFloat = 0
+    var delay: Double = 0
+
+    var body: some View {
+        let words = parts.flatMap { p in p.0.split(separator: " ").map { (String($0), p.1) } }
+        FlowLayout(spacing: size * 0.24, lineSpacing: 0) {
+            ForEach(Array(words.enumerated()), id: \.offset) { i, w in
+                Text(w.0)
+                    .font(font)
+                    .tracking(tracking)
+                    .foregroundStyle(w.1)
+                    .reveal(delay: delay + Double(i) * 0.07, y: size * 0.28, duration: 1.0)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Imagem do motor local
+
+/// Imagem vinda do motor local. Surge saindo do desfoque; depois troca a miniatura pela foto inteira sem piscar.
 struct RemoteImage: View {
     let path: String
     var placeholder: String? = nil
     var contentMode: ContentMode = .fill
 
     @State private var image: NSImage?
+    @State private var shown: Bool
+
+    init(path: String, placeholder: String? = nil, contentMode: ContentMode = .fill) {
+        self.path = path
+        self.placeholder = placeholder
+        self.contentMode = contentMode
+        let ready = MainActor.assumeIsolated {
+            ImageStore.shared.cached(path) != nil || placeholder.map { ImageStore.shared.cached($0) != nil } == true
+        }
+        _shown = State(initialValue: ready)
+    }
 
     var body: some View {
         ZStack {
+            Theme.paper2.opacity(0.55)
             if let img = image ?? ImageStore.shared.cached(path) ?? placeholder.flatMap({ ImageStore.shared.cached($0) }) {
                 Image(nsImage: img)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: contentMode)
-                    .transition(.opacity)
-            } else {
-                Theme.paper2.opacity(0.7)
+                    .modifier(BlurFade(t: shown ? 0 : 1, y: 0, blur: 10))
+                    .scaleEffect(shown ? 1 : 1.05)
             }
         }
         .task(id: path) {
             if let p = placeholder, ImageStore.shared.cached(p) == nil, image == nil {
                 let thumb = await ImageStore.shared.image(p)
-                if image == nil { withAnimation(.easeOut(duration: 0.25)) { image = thumb } }
+                if image == nil { image = thumb; appear() }
             }
-            let full = await ImageStore.shared.image(path)
-            withAnimation(.easeOut(duration: 0.35)) { image = full }
+            image = await ImageStore.shared.image(path) ?? image
+            appear()
         }
+    }
+
+    private func appear() {
+        guard !shown else { return }
+        withAnimation(Theme.expo(1.1)) { shown = true }
     }
 }
 
-/// Linhas centralizadas que quebram sozinhas (lista de pastas e de anos).
+// MARK: - Linhas que quebram sozinhas (pastas, anos, palavras do título)
+
 struct FlowLayout: Layout {
     var spacing: CGFloat = 22
     var lineSpacing: CGFloat = 4
@@ -74,7 +185,9 @@ struct FlowLayout: Layout {
     }
 }
 
-/// Foto da grade: formato 4:5, sobe de leve no hover e mostra pasta e data.
+// MARK: - Foto da grade
+
+/// Formato 4:5. No hover a foto cresce um pouco dentro da moldura e aparecem pasta e data.
 struct PhotoCell: View {
     let photo: Photo
     let hidden: Bool
@@ -90,12 +203,12 @@ struct PhotoCell: View {
                 .overlay {
                     if !hidden {
                         RemoteImage(path: "thumb/\(photo.id).jpg")
+                            .scaleEffect(hover ? 1.045 : 1)
                             .matchedGeometryEffect(id: "grid-\(photo.id)", in: ns)
                     }
                 }
-                .clipShape(.rect(cornerRadius: 3))
-                .shadow(color: .black.opacity(hover ? 0.22 : 0.08), radius: hover ? 22 : 6, y: hover ? 14 : 3)
-                .scaleEffect(hover ? 1.025 : 1)
+                .clipShape(.rect(cornerRadius: 4))
+                .shadow(color: .black.opacity(hover ? 0.16 : 0.07), radius: hover ? 18 : 6, y: hover ? 10 : 3)
             HStack {
                 Text(cleanFolder(photo.folder))
                 Spacer(minLength: 8)
@@ -103,18 +216,18 @@ struct PhotoCell: View {
             }
             .caps(10.5)
             .lineLimit(1)
-            .opacity(hover ? 1 : 0)
-            .offset(y: hover ? 0 : -4)
+            .modifier(BlurFade(t: hover ? 0 : 1, y: -4, blur: 4))
         }
         .contentShape(.rect)
-        .onHover { h in withAnimation(Theme.spring) { hover = h } }
+        .onHover { h in withAnimation(Theme.expo(h ? 0.9 : 0.6)) { hover = h } }
         .onTapGesture(perform: action)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Foto de \(fullDate(photo.taken_at)), \(cleanFolder(photo.folder))")
     }
 }
 
-/// Botão de texto em maiúsculas do topo (Redescobrir, Arquivo, Atualizar).
+// MARK: - Botão de texto do topo (Redescobrir, Arquivo, Atualizar)
+
 struct CapsButton: View {
     let title: String
     var active = false
@@ -132,15 +245,17 @@ struct CapsButton: View {
                             .font(.system(size: 13, weight: .semibold))
                             .symbolEffect(.rotate, options: .repeating, isActive: spinning)
                     }
-                    Text(title)
+                    Text(title).contentTransition(.numericText())
                 }
                 .caps(14.5, color: active || hover ? Theme.ink : Theme.ink2)
-                Circle().fill(Theme.ink).frame(width: 5, height: 5).opacity(active ? 1 : 0)
+                Capsule().fill(Theme.ink)
+                    .frame(width: active ? 18 : (hover ? 10 : 0), height: 2)
+                    .opacity(active || hover ? 1 : 0)
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { h in withAnimation(.easeOut(duration: 0.2)) { hover = h } }
-        .paperHalo()
+        .onHover { h in withAnimation(Theme.expo(0.5)) { hover = h } }
+        .animation(Theme.expo(0.7), value: active)
     }
 }

@@ -38,17 +38,16 @@ struct FittedPath: Shape {
     }
 }
 
-/// O nome "Retrouve" em letra cursiva: primeiro o traço corre letra por letra, depois a tinta preenche.
+/// O nome "Retrouve" em letra cursiva: escreve-se uma vez, quando o app abre, e fica.
 struct ScriptLogo: View {
     var width: CGFloat = 420
     var color: Color = Theme.ink
-    var replayOnHover = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var stroke: CGFloat = 0
     @State private var ink: Double = 0
-    @State private var lastWrite = Date.distantPast
     private static let path = GlyphPath.make("Retrouve")
+    @MainActor private static var written = false
 
     var body: some View {
         let b = Self.path.boundingRect
@@ -56,23 +55,18 @@ struct ScriptLogo: View {
         ZStack {
             shape.trim(from: 0, to: stroke)
                 .stroke(color, style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
-                .opacity(1 - ink * 0.9)
+                .opacity(1 - ink)
             shape.fill(color).opacity(ink)
         }
         .frame(width: width, height: width * b.height / max(b.width, 1))
         .accessibilityLabel("Retrouve")
-        .onAppear(perform: write)
-        .onHover { inside in
-            if inside, replayOnHover, Date().timeIntervalSince(lastWrite) > 4 { write() }
+        .onAppear {
+            guard stroke == 0 else { return }
+            // escreve só na primeira vez que o app abre; depois (ex.: a janela muda de tamanho) já aparece pronto
+            guard !reduceMotion, !Self.written else { stroke = 1; ink = 1; return }
+            Self.written = true
+            withAnimation(.timingCurve(0.5, 0, 0.2, 1, duration: 2.4)) { stroke = 1 }
+            withAnimation(Theme.expo(1.4).delay(1.6)) { ink = 1 }
         }
-    }
-
-    func write() {
-        lastWrite = Date()
-        guard !reduceMotion else { stroke = 1; ink = 1; return }
-        var t = Transaction(); t.disablesAnimations = true
-        withTransaction(t) { stroke = 0; ink = 0 }
-        withAnimation(.timingCurve(0.5, 0, 0.2, 1, duration: 2.3)) { stroke = 1 }
-        withAnimation(.easeOut(duration: 1.0).delay(1.7)) { ink = 1 }
     }
 }

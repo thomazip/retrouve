@@ -68,12 +68,13 @@ struct ViewerView: View {
     private var image: some View {
         RemoteImage(path: "full/\(photo.id)", placeholder: "thumb/\(photo.id).jpg", contentMode: .fit)
             .aspectRatio(photo.ratio, contentMode: .fit)
-            .matchedGeometryEffect(id: "\(state.origin)-\(photo.id)", in: ns)
+            // só a foto clicada volta voando para o lugar; as outras deslizam ao trocar
+            .matchedGeometryEffect(id: photo.id == state.openedId ? "\(state.origin)-\(photo.id)" : "step-\(photo.id)", in: ns)
             .shadow(color: .black.opacity(0.3), radius: 40, y: 26)
             .scaleEffect(zoom)
             .offset(x: pan.width + swipeX, y: pan.height)
             .id(photo.id)
-            .transition(.opacity)
+            .transition(.asymmetric(insertion: .blurSlide(CGFloat(state.dir) * 56), removal: .opacity))
             .gesture(
                 MagnifyGesture()
                     .onChanged { v in zoom = max(1, min(6, zoomBase * v.magnification)) }
@@ -173,11 +174,11 @@ struct ViewerView: View {
             .glassEffect(.regular.tint(Theme.paper.opacity(0.45)), in: .rect(cornerRadius: 22))
             .padding(.horizontal, 40)
             .padding(.bottom, 26)
-            .offset(y: plate ? 0 : 16)
-            .opacity(plate ? 1 : 0)
+            .modifier(BlurFade(t: plate ? 0 : 1, y: 16, blur: 6))
             .onHover { h in if h { wake(hold: true) } }
         }
-        .animation(Theme.spring, value: detail?.id)
+        .animation(Theme.expo(0.6), value: detail?.id)
+        .reveal(delay: 0.25, y: 24, duration: 1.0)
     }
 
     private var techLine: String {
@@ -203,13 +204,13 @@ struct ViewerView: View {
 
     /// Mostra a placa e os botões; somem sozinhos depois de um tempo parado.
     private func wake(hold: Bool = false) {
-        if !plate { withAnimation(Theme.spring) { plate = true } }
+        if !plate { withAnimation(Theme.expo(0.7)) { plate = true } }
         hideTask?.cancel()
         guard !hold else { return }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.5)) { plate = false }
+            withAnimation(Theme.expo(0.9)) { plate = false }
         }
     }
 
