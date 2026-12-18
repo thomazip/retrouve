@@ -8,9 +8,9 @@ struct ContentView: View {
     @State private var lastY: CGFloat = 0
     @State private var section = "redisc"
     @State private var bar = false          // menu flutuante (aparece ao rolar para cima)
-    @State private var live: CGFloat = 1    // zoom durante a pinça (imagem ampliada até soltar os dedos)
-    @State private var zoomAnchor: UnitPoint = .center
-    @State private var position = ScrollPosition(edge: .top)
+    @Environment(\.displayScale) private var screenScale
+    @State private var zoomMonitor: Any?
+    private var zoom: Zoom { Zoom.shared }
 
     var body: some View {
         ZStack {
@@ -94,19 +94,25 @@ struct ContentView: View {
             }
             .scrollIndicators(.automatic)
             .scrollDisabled(!store.ready)
-            .scrollPosition($position)
-            // zoom do app todo com a pinça do trackpad
-            .scaleEffect(live, anchor: zoomAnchor)
+            // zoom de pinça (só amplia, o layout não muda). Ao soltar, o app desenha na resolução do zoom:
+            // letras, traços e o nome continuam nítidos em vez de virar imagem esticada.
+            .environment(\.displayScale, screenScale * zoom.scale)
+            .scaleEffect(zoom.total, anchor: zoom.anchor)
             .simultaneousGesture(
                 MagnifyGesture()
                     .onChanged { v in
                         guard store.ready, store.viewer == nil else { return }
-                        let z = Zoom.shared.scale
-                        zoomAnchor = v.startAnchor
-                        live = min(max(v.magnification, Zoom.range.lowerBound / z), Zoom.range.upperBound / z)
+                        if zoom.scale <= 1.001 && zoom.live == 1 { zoom.anchor = v.startAnchor }
+                        zoom.live = min(max(v.magnification, Zoom.range.lowerBound / zoom.scale), Zoom.range.upperBound / zoom.scale)
                     }
-                    .onEnded { _ in commitZoom() }
+                    .onEnded { _ in
+                        let t = zoom.total
+                        var tr = Transaction(); tr.disablesAnimations = true
+                        withTransaction(tr) { zoom.set(t); zoom.live = 1 }
+                        if zoom.scale < 1.04 { withAnimation(Theme.expo(0.5)) { zoom.set(1) } }
+                    }
             )
+            .onAppear(perform: installZoomPan)
             .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in
                 scrollY = max(0, y)
                 let s = y > store.viewport.height * 0.8 ? "archive" : "redisc"
@@ -142,19 +148,16 @@ struct ContentView: View {
         }
     }
 
-    /// Ao soltar a pinça: grava o zoom novo (tudo é redesenhado nítido) e mantém no lugar o ponto que estava sob os dedos.
-    private func commitZoom() {
-        let old = Zoom.shared.scale
-        let new = min(max(old * live, Zoom.range.lowerBound), Zoom.range.upperBound)
-        let k = new / old
-        let ay = zoomAnchor.y * store.viewport.height
-        let y = max(0, (scrollY + ay) * k - ay)
-        var t = Transaction(); t.disablesAnimations = true
-        withTransaction(t) {
-            Zoom.shared.set(new)
-            live = 1
+    /// Com zoom, dois dedos para os lados andam pela tela ampliada (para cima e para baixo a página rola normalmente).
+    private func installZoomPan() {
+        guard zoomMonitor == nil else { return }
+        zoomMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
+            let z = Zoom.shared
+            guard z.scale > 1.001, store.viewer == nil, abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) else { return e }
+            let k: CGFloat = e.hasPreciseScrollingDeltas ? 1 : 8
+            z.anchor.x = clamp(z.anchor.x - e.scrollingDeltaX * k / (store.viewport.width * (z.scale - 1)), 0, 1)
+            return nil
         }
-        Task { @MainActor in position.scrollTo(y: y) }
     }
 
     // MARK: topo
@@ -189,10 +192,15 @@ struct ContentView: View {
                     logo
                     HStack(spacing: 26) { nav; refresh }.modifier(menuIn)
                 }
+                .frame(maxWidth: .infinity)
                 .padding(.top, 40)
             } else {
                 ZStack(alignment: Alignment(horizontal: .center, vertical: .logoLine)) {
-                    HStack(spacing: 30) { nav; Spacer(); refresh }.modifier(menuIn)
+                    // só o menu leva a margem dos botões da janela; o nome fica no centro exato da janela
+                    HStack(spacing: 30) { nav; Spacer(); refresh }
+                        .modifier(menuIn)
+                        .padding(.leading, max(96, m.edge))
+                        .padding(.trailing, m.edge)
                     logo
                         .alignmentGuide(.logoLine) { d in d[VerticalAlignment.center] }
                 }
@@ -200,8 +208,6 @@ struct ContentView: View {
             }
         }
         .animation(Theme.expo(1.1).delay(0.7), value: store.ready)
-        .padding(.leading, max(96, m.edge))
-        .padding(.trailing, m.edge)
         // ao rolar, o topo fica para trás mais devagar e se desfaz
         .visualEffect { c, p in
             let s = max(0, -p.frame(in: .scrollView).minY)
@@ -328,9 +334,9 @@ struct RediscoverSection: View {
 
     /// A foto do topo cabe na janela junto com o título e o botão, sem rolar.
     private func heroSize(_ p: Photo, _ m: Metrics) -> CGSize {
-        let top: CGFloat = (m.compact ? 175 : 130) * m.s
-        let maxW = min(m.w - m.edge * 2, 1180 * m.s)
-        let maxH = max(260 * m.s, m.h - top - m.title * m.s * 1.25 - 150 * m.s)
+        let top: CGFloat = m.compact ? 175 : 130
+        let maxW = min(m.w - m.edge * 2, 1180)
+        let maxH = max(260, m.h - top - m.title * 1.25 - 150)
         let w = min(maxW, maxH * p.ratio)
         return CGSize(width: w, height: w / p.ratio)
     }

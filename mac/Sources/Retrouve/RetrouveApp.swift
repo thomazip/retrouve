@@ -29,11 +29,15 @@ struct RetrouveApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .toolbar) {
-                Button("Aumentar") { Zoom.shared.set(Zoom.shared.scale + 0.1) }
-                    .keyboardShortcut("+")
-                Button("Diminuir") { Zoom.shared.set(Zoom.shared.scale - 0.1) }
+                // mesmo zoom da pinça: só amplia, nítido
+                Button("Ampliar") {
+                    if Zoom.shared.scale <= 1.001 { Zoom.shared.anchor = .center }
+                    withAnimation(Theme.expo(0.5)) { Zoom.shared.set(Zoom.shared.scale * 1.25) }
+                }
+                .keyboardShortcut("+")
+                Button("Reduzir") { withAnimation(Theme.expo(0.5)) { Zoom.shared.set(Zoom.shared.scale / 1.25) } }
                     .keyboardShortcut("-")
-                Button("Tamanho real") { Zoom.shared.set(1) }
+                Button("Tamanho real") { withAnimation(Theme.expo(0.5)) { Zoom.shared.set(1) } }
                     .keyboardShortcut("0")
                 Divider()
             }
