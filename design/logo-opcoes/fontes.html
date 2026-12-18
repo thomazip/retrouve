@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Retrouve · fontes para o título</title>
+<link href="fontes.css" rel="stylesheet">
+<style>
+  @font-face { font-family:'Instrument Serif'; src:url(fontes/instrument/InstrumentSerif-Regular.ttf) }
+  @font-face { font-family:'Gambarino'; src:url(fontes/gambarino/Gambarino_Complete/Fonts/WEB/fonts/Gambarino-Regular.ttf) }
+  @font-face { font-family:'Fraunces'; src:url(fontes/fraunces/Fraunces.ttf); font-weight:100 900 }
+  @font-face { font-family:'Kalnia'; src:url(fontes/kalnia/Kalnia.ttf); font-weight:100 700 }
+  :root { --paper:#F2ECE0; --ink:#24231C; --ink2:#47443A; --out:cubic-bezier(.16,1,.3,1) }
+  * { box-sizing:border-box; margin:0 }
+  body { background:var(--paper); color:var(--ink); font-family:Switzer, -apple-system, sans-serif; -webkit-font-smoothing:antialiased; padding:36px 48px 60px }
+  h1 { font:600 13px Switzer, sans-serif; letter-spacing:.14em; text-transform:uppercase; color:var(--ink2); margin-bottom:8px }
+  h2 { font:600 12px Switzer, sans-serif; letter-spacing:.14em; text-transform:uppercase; color:var(--ink2); margin:26px 0 12px }
+  .grid { display:grid; grid-template-columns:1fr; gap:18px }
+  .opt { position:relative; height:190px; border-radius:14px; overflow:hidden;
+         background:url(../../src/retrouve/ui/img/ceu-constable.jpg) center 30%/cover; box-shadow:0 18px 44px rgba(0,0,0,.12) }
+  .opt::before { content:""; position:absolute; inset:0; background:linear-gradient(rgba(242,236,224,.28), rgba(242,236,224,.46)) }
+  .opt::after { content:""; position:absolute; inset:-50%; opacity:.1; mix-blend-mode:overlay; pointer-events:none;
+         background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>") }
+  .bar { position:absolute; inset:0 0 auto; display:flex; justify-content:space-between; align-items:center; padding:0 40px; height:120px; z-index:2;
+         font:600 13px Switzer, sans-serif; letter-spacing:.13em; text-transform:uppercase; color:var(--ink2) }
+  .bar b { color:var(--ink) } .bar span + span { margin-left:28px }
+  .mark { position:absolute; left:50%; top:60px; transform:translate(-50%,-50%); z-index:3; white-space:nowrap; color:var(--ink); opacity:0 }
+  .play .mark { animation:settle 2.1s var(--out) forwards }
+  @keyframes settle { from { letter-spacing:var(--from); opacity:0; filter:blur(10px) } to { letter-spacing:var(--to); opacity:1; filter:blur(0) } }
+  .fim .mark { opacity:1; letter-spacing:var(--to) }
+  .name { position:absolute; left:40px; bottom:18px; z-index:2; font:500 14px/1.45 Switzer, sans-serif; color:var(--ink); max-width:76% }
+  .name strong { font-weight:600 }
+  button { position:absolute; right:20px; bottom:18px; z-index:3; font:600 12px Switzer, sans-serif; color:var(--ink); background:rgba(242,236,224,.75);
+           border:0; border-radius:99px; padding:8px 14px; cursor:pointer }
+  .f1 .mark { font:400 74px/1 'Instrument Serif'; --from:.35em; --to:-.01em }
+  .f2 .mark { font:400 66px/1 'Gambarino'; --from:.35em; --to:-.005em }
+  .f3 .mark { font:400 64px/1 'Fraunces'; font-variation-settings:'opsz' 144, 'SOFT' 100, 'WONK' 1; --from:.35em; --to:-.02em }
+  .f4 .mark { font:500 50px/1 'Kalnia'; text-transform:uppercase; --from:.6em; --to:.05em }
+</style>
+</head>
+<body>
+<h1>Retrouve · fontes para o título · todas gratuitas</h1>
+
+<h2>Clássica editorial · conversa com a pintura a óleo</h2>
+<div class="grid">
+  <section class="opt f1" id="f1">
+    <div class="bar"><div><span>Redescobrir</span><span>Arquivo</span></div><div>↻ Atualizar</div></div>
+    <div class="mark">Retrouve</div>
+    <p class="name"><strong>Instrument Serif</strong> · serifa estreita e fina, de revista; muito calma ao lado da Switzer. Licença aberta (OFL).</p>
+    <button onclick="replay('f1')">ver de novo</button>
+  </section>
+  <section class="opt f2" id="f2">
+    <div class="bar"><div><span>Redescobrir</span><span>Arquivo</span></div><div>↻ Atualizar</div></div>
+    <div class="mark">Retrouve</div>
+    <p class="name"><strong>Gambarino</strong> · serifa de cartaz antigo, curvas macias e pontas marcadas. Fontshare (grátis, uso pessoal e comercial).</p>
+    <button onclick="replay('f2')">ver de novo</button>
+  </section>
+</div>
+
+<h2>Retrô quente · perto de La Fleur Verte e Palmore</h2>
+<div class="grid">
+  <section class="opt f3" id="f3">
+    <div class="bar"><div><span>Redescobrir</span><span>Arquivo</span></div><div>↻ Atualizar</div></div>
+    <div class="mark">Retrouve</div>
+    <p class="name"><strong>Fraunces</strong> (versão “macia”) · serifa anos 70, gorducha e torta de propósito, de rótulo antigo. Licença aberta (OFL).</p>
+    <button onclick="replay('f3')">ver de novo</button>
+  </section>
+  <section class="opt f4" id="f4">
+    <div class="bar"><div><span>Redescobrir</span><span>Arquivo</span></div><div>↻ Atualizar</div></div>
+    <div class="mark">Retrouve</div>
+    <p class="name"><strong>Kalnia</strong> em caixa alta · traço que abre nas pontas e alto contraste, de letreiro de época. Licença aberta (OFL).</p>
+    <button onclick="replay('f4')">ver de novo</button>
+  </section>
+</div>
+
+<script>
+  function replay(id) { const el = document.getElementById(id); el.classList.remove('play'); void el.offsetWidth; el.classList.add('play'); }
+  if (location.hash === '#fim') document.body.classList.add('fim');
+  if (location.hash !== '#fim') document.fonts.ready.then(() => ['f1','f2','f3','f4'].forEach((id, i) => setTimeout(() => replay(id), 300 + i * 350)));
+</script>
+</body>
+</html>
