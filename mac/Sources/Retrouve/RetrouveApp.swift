@@ -37,6 +37,11 @@ struct RetrouveApp: App {
                 Button("Tamanho real") { Zoom.shared.step(1 / Zoom.shared.scale) }
                     .keyboardShortcut("0")
                 Divider()
+                Picker("Cor das letras", selection: Binding(get: { Palettes.shared.currentID },
+                                                            set: { id in withAnimation(Theme.expo(0.6)) { Palettes.shared.pick(id) } })) {
+                    ForEach(Palettes.all) { p in Text(p.name).tag(p.id) }
+                }
+                Divider()
             }
             CommandMenu("Fotos") {
                 Button("Buscar") { store.scrollTarget = "archive"; store.focusSearchTick += 1 }

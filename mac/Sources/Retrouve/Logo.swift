@@ -5,14 +5,14 @@ import SwiftUI
 /// Isso acontece uma vez só; depois (topo, menu flutuante, janela mudando de tamanho) aparece pronto.
 struct TitleMark: View {
     var size: CGFloat = 40
-    var color: Color = Theme.ink
+    var color: Color? = nil        // nil = cor principal da paleta
     var animated = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var on: Bool
     @MainActor private static var played = false
 
-    init(size: CGFloat = 40, color: Color = Theme.ink, animated: Bool = false) {
+    init(size: CGFloat = 40, color: Color? = nil, animated: Bool = false) {
         self.size = size
         self.color = color
         self.animated = animated
@@ -28,7 +28,7 @@ struct TitleMark: View {
             ForEach(Array("RETROUVE".enumerated()), id: \.offset) { _, c in
                 Text(String(c))
                     .font(.custom("Kalnia-Medium", size: size))
-                    .foregroundStyle(color)
+                    .foregroundStyle(color ?? Theme.ink)
             }
         }
         .fixedSize()

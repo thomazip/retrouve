@@ -309,7 +309,7 @@ struct CapsButton: View {
                 .caps(size, color: active || hover ? Theme.ink : Theme.ink2)
             }
             .overlay(alignment: .bottom) {
-                Capsule().fill(Theme.ink)
+                Capsule().fill(Theme.accent)
                     .frame(width: (active ? 18 : (hover ? 10 : 0)) * z, height: 2 * z)
                     .opacity(active || hover ? 1 : 0)
                     .offset(y: 8 * z)

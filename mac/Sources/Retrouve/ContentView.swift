@@ -452,7 +452,7 @@ struct ArchiveSection: View {
             .overlay(alignment: .bottom) {
                 ZStack(alignment: .leading) {
                     Rectangle().fill(Theme.ink2.opacity(0.45)).frame(height: m.s(1))
-                    Rectangle().fill(Theme.ink).frame(height: m.s(1.5))
+                    Rectangle().fill(Theme.accent).frame(height: m.s(1.5))
                         .scaleEffect(x: searchFocused ? 1 : 0, anchor: .leading)
                 }
             }
@@ -555,7 +555,7 @@ struct FolderButton: View {
                     .tracking(-size * 0.018)
                     .foregroundStyle(on || hover ? Theme.ink : Theme.ink2)
                     .overlay(alignment: .bottom) {
-                        Rectangle().fill(Theme.ink).frame(height: 1.5 * z).offset(y: 5 * z)
+                        Rectangle().fill(Theme.accent).frame(height: 1.5 * z).offset(y: 5 * z)
                             .scaleEffect(x: on ? 1 : (hover ? 0.35 : 0), anchor: .leading)
                             .opacity(on ? 1 : 0.5)
                     }
@@ -584,7 +584,7 @@ struct YearButton: View {
             Text(title)
                 .caps(13.5, color: on || hover ? Theme.ink : Theme.ink2)
                 .overlay(alignment: .bottom) {
-                    Rectangle().fill(Theme.ink).frame(height: 1.2 * z).offset(y: 4 * z)
+                    Rectangle().fill(Theme.accent).frame(height: 1.2 * z).offset(y: 4 * z)
                         .scaleEffect(x: on ? 1 : (hover ? 0.35 : 0))
                         .opacity(on ? 1 : 0.5)
                 }
