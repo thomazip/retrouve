@@ -66,8 +66,8 @@ final class Store {
             await loadMeta()
             await rediscover()
             await reset()
-            // o logo leva ~2,8 s para se escrever; o app só abre depois disso, mesmo se o motor já estava ligado
-            let wait = 2.9 - Date().timeIntervalSince(start)
+            // o nome leva ~2,5 s para assentar; o app só abre depois disso, mesmo se o motor já estava ligado
+            let wait = 2.6 - Date().timeIntervalSince(start)
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             readyAt = Date()
             withAnimation(Theme.glide(1.1)) { ready = true }

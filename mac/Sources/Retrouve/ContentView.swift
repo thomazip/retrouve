@@ -17,7 +17,7 @@ struct ContentView: View {
             // abertura: o logo se escreve no meio enquanto o motor liga, depois sobe para o lugar dele
             if !store.ready {
                 VStack(spacing: 28) {
-                    ScriptLogo(width: store.metrics.logo * 1.25)
+                    TitleMark(size: store.metrics.mark * 1.3, animated: true)
                         .matchedGeometryEffect(id: "logo", in: ns)
                     if let e = store.bootError {
                         Text(e)
@@ -143,9 +143,9 @@ struct ContentView: View {
         // o logo do topo só existe depois da abertura (ele chega voando do meio da janela)
         let logo = Group {
             if store.ready {
-                ScriptLogo(width: m.logo).matchedGeometryEffect(id: "logo", in: ns)
+                TitleMark(size: m.mark).matchedGeometryEffect(id: "logo", in: ns)
             } else {
-                Color.clear.frame(width: m.logo, height: m.logo * ScriptLogo.aspect)
+                Color.clear.frame(width: 10, height: TitleMark.height(m.mark))
             }
         }
         // menu entra depois do logo, descendo de leve
@@ -157,15 +157,14 @@ struct ContentView: View {
                     logo
                     HStack(spacing: 26) { nav; refresh }.modifier(menuIn)
                 }
-                .padding(.top, 34)
+                .padding(.top, 40)
             } else {
                 ZStack(alignment: Alignment(horizontal: .center, vertical: .logoLine)) {
                     HStack(spacing: 30) { nav; Spacer(); refresh }.modifier(menuIn)
                     logo
-                        .alignmentGuide(.logoLine) { d in d.height * ScriptLogo.midline }
-                        .padding(.top, 4)
+                        .alignmentGuide(.logoLine) { d in d[VerticalAlignment.center] }
                 }
-                .padding(.top, 22)
+                .padding(.top, 52)
             }
         }
         .animation(Theme.expo(1.1).delay(0.7), value: store.ready)
@@ -196,7 +195,7 @@ struct FloatingBar: View {
                 CapsButton(title: store.meta.map { "Arquivo · \(fmt($0.total))" } ?? "Arquivo", size: 12, active: section == "archive") {
                     store.scrollTarget = "archive"
                 }
-                ScriptLogo(width: 104).padding(.horizontal, 6)
+                TitleMark(size: 13).padding(.horizontal, 8)
                 CapsButton(title: "Buscar", size: 12, symbol: "magnifyingglass") {
                     store.scrollTarget = "archive"; store.focusSearchTick += 1
                 }
@@ -297,7 +296,7 @@ struct RediscoverSection: View {
 
     /// A foto do topo cabe na janela junto com o título e o botão, sem rolar.
     private func heroSize(_ p: Photo, _ m: Metrics) -> CGSize {
-        let top: CGFloat = m.compact ? 185 : 140
+        let top: CGFloat = m.compact ? 175 : 130
         let maxW = min(m.w - m.edge * 2, 1180)
         let maxH = max(260, m.h - top - m.title * 1.25 - 150)
         let w = min(maxW, maxH * p.ratio)

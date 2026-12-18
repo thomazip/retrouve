@@ -128,6 +128,6 @@ struct Metrics {
     var rowHeight: CGFloat { clamp(w * 0.2, 170, 380) }
     var gap: CGFloat { clamp(w * 0.016, 12, 26) }
     var strip: CGFloat { clamp(h * 0.13, 80, 140) }
-    var logo: CGFloat { clamp(w * 0.27, 240, 420) }
+    var mark: CGFloat { clamp(w * 0.026, 24, 42) }   // tamanho da letra do nome no topo
     var compact: Bool { w < 1000 }
 }
