@@ -8,8 +8,8 @@ struct ContentView: View {
     @State private var lastY: CGFloat = 0
     @State private var section = "redisc"
     @State private var bar = false          // menu flutuante (aparece ao rolar para cima)
-    @Environment(\.displayScale) private var screenScale
-    @State private var zoomMonitor: Any?
+    @State private var scrollX: CGFloat = 0
+    @State private var position = ScrollPosition()
     @GestureState private var pinching = false   // volta a false quando a pinça termina ou é cancelada
     private var zoom: Zoom { Zoom.shared }
 
@@ -74,8 +74,11 @@ struct ContentView: View {
     }
 
     private var main: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
+        let m = store.metrics
+        let zoomed = m.z > 1.001
+        return ScrollViewReader { proxy in
+            // com zoom a página fica mais larga que a janela: rola nos dois sentidos (dois dedos em qualquer direção)
+            ScrollView(zoomed ? [.horizontal, .vertical] : .vertical) {
                 VStack(spacing: 0) {
                     header(proxy).id("top")
                     if store.ready {
@@ -91,34 +94,39 @@ struct ContentView: View {
                             removal: .opacity))
                     }
                 }
-                .frame(maxWidth: .infinity)
+                .frame(width: zoomed ? m.W : nil)
+                .frame(maxWidth: zoomed ? nil : .infinity)
+                .environment(\.uiZoom, m.z)
             }
             .scrollIndicators(.automatic)
             .scrollDisabled(!store.ready)
-            // zoom de pinça (só amplia, o layout não muda). Ao soltar, o app desenha na resolução do zoom:
-            // letras, traços e o nome continuam nítidos em vez de virar imagem esticada.
-            .environment(\.displayScale, screenScale * crispStep)
-            .scaleEffect(zoom.total, anchor: zoom.anchor)
+            .scrollPosition($position)
+            // zoom de pinça: durante o gesto a tela é ampliada como imagem; ao soltar, a página é desenhada
+            // de novo no tamanho novo (ver settleZoom)
+            .scaleEffect(zoom.live, anchor: zoom.anchor)
             .simultaneousGesture(
                 MagnifyGesture()
                     .updating($pinching) { _, s, _ in s = true }
                     .onChanged { v in
                         guard store.ready, store.viewer == nil else { return }
-                        if zoom.scale <= 1.001 && zoom.live == 1 { zoom.anchor = v.startAnchor }
+                        if zoom.live == 1 { zoom.anchor = v.startAnchor }
                         zoom.live = min(max(v.magnification, Zoom.range.lowerBound / zoom.scale), Zoom.range.upperBound / zoom.scale)
                     }
             )
             .onChange(of: pinching) { _, p in if !p { settleZoom() } }
-            .onAppear(perform: installZoomPan)
-            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in
+            .onChange(of: zoom.commitTick) { _, _ in settleZoom() }
+            .onScrollGeometryChange(for: CGPoint.self, of: { $0.contentOffset }) { _, o in
+                scrollX = max(0, o.x)
+                let y = o.y
                 scrollY = max(0, y)
-                let s = y > store.viewport.height * 0.8 ? "archive" : "redisc"
+                let z = zoom.scale
+                let s = y > store.viewport.height * 0.8 * z ? "archive" : "redisc"
                 if s != section { section = s }
                 // menu flutuante: some ao descer, volta ao subir; no topo da página não precisa dele
                 let d = y - lastY
                 var show = bar
-                if y < 220 { show = false } else if d < -5 { show = true } else if d > 5 { show = false }
-                if abs(d) > 5 || y < 220 { lastY = y }
+                if y < 220 * z { show = false } else if d < -5 { show = true } else if d > 5 { show = false }
+                if abs(d) > 5 || y < 220 * z { lastY = y }
                 if show != bar { withAnimation(Theme.expo(0.7)) { bar = show } }
             }
             .onChange(of: store.ready) { _, ready in
@@ -145,28 +153,23 @@ struct ContentView: View {
         }
     }
 
-    /// Resolução de desenho: acompanha o zoom em degraus de meio passo (também durante a pinça),
-    /// para letras e traços continuarem nítidos sem redesenhar o app a cada quadro.
-    private var crispStep: CGFloat { max(1, (zoom.total * 2).rounded(.up) / 2) }
-
-    /// Fim da pinça (terminada ou cancelada): assenta o zoom; perto de 1, volta ao tamanho normal.
+    /// Fim da pinça (terminada ou cancelada) ou ⌘+ ⌘− ⌘0: a página é desenhada de novo no tamanho novo
+    /// (nítida, sem pixel) e rolada para que o ponto que estava sob os dedos continue no mesmo lugar.
     private func settleZoom() {
-        guard zoom.live != 1 else { return }
-        let t = zoom.total
-        var tr = Transaction(); tr.disablesAnimations = true
-        withTransaction(tr) { zoom.set(t); zoom.live = 1 }
-        if zoom.scale < 1.04 { withAnimation(Theme.expo(0.5)) { zoom.set(1) } }
-    }
-
-    /// Com zoom, dois dedos para os lados andam pela tela ampliada (para cima e para baixo a página rola normalmente).
-    private func installZoomPan() {
-        guard zoomMonitor == nil else { return }
-        zoomMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
-            let z = Zoom.shared
-            guard z.scale > 1.001, store.viewer == nil, abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) else { return e }
-            let k: CGFloat = e.hasPreciseScrollingDeltas ? 1 : 8
-            z.anchor.x = clamp(z.anchor.x - e.scrollingDeltaX * k / (store.viewport.width * (z.scale - 1)), 0, 1)
-            return nil
+        let live = zoom.live
+        guard abs(live - 1) > 0.001 else { zoom.live = 1; return }
+        let old = zoom.scale
+        var new = min(max(old * live, Zoom.range.lowerBound), Zoom.range.upperBound)
+        if new < 1.04 { new = 1 }
+        let k = new / old
+        let ax = zoom.anchor.x * store.viewport.width, ay = zoom.anchor.y * store.viewport.height
+        let x = new <= 1.001 ? 0 : max(0, (scrollX + ax) * k - ax)
+        let y = max(0, (scrollY + ay) * k - ay)
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) {
+            zoom.set(new)
+            zoom.live = 1
+            position.scrollTo(point: CGPoint(x: x, y: y))
         }
     }
 
@@ -198,23 +201,23 @@ struct ContentView: View {
 
         return Group {
             if m.compact {
-                VStack(spacing: 14) {
+                VStack(spacing: m.s(14)) {
                     logo
-                    HStack(spacing: 26) { nav; refresh }.modifier(menuIn)
+                    HStack(spacing: m.s(26)) { nav; refresh }.modifier(menuIn)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.top, 40)
+                .padding(.top, m.s(40))
             } else {
                 ZStack(alignment: Alignment(horizontal: .center, vertical: .logoLine)) {
                     // só o menu leva a margem dos botões da janela; o nome fica no centro exato da janela
-                    HStack(spacing: 30) { nav; Spacer(); refresh }
+                    HStack(spacing: m.s(30)) { nav; Spacer(); refresh }
                         .modifier(menuIn)
-                        .padding(.leading, max(96, m.edge))
+                        .padding(.leading, max(m.s(96), m.edge))
                         .padding(.trailing, m.edge)
                     logo
                         .alignmentGuide(.logoLine) { d in d[VerticalAlignment.center] }
                 }
-                .padding(.top, 52)
+                .padding(.top, m.s(52))
             }
         }
         .animation(Theme.expo(1.1).delay(0.7), value: store.ready)
@@ -223,8 +226,8 @@ struct ContentView: View {
             let s = max(0, -p.frame(in: .scrollView).minY)
             return c
                 .offset(y: s * 0.35)
-                .opacity(1 - min(s / 260, 1))
-                .blur(radius: min(s / 45, 6))
+                .opacity(1 - min(s / (260 * m.z), 1))
+                .blur(radius: m.z > 1.001 ? 0 : min(s / 45, 6))
         }
     }
 }
@@ -279,8 +282,8 @@ struct RediscoverSection: View {
                         RemoteImage(path: "full/\(hero.id)", placeholder: "thumb/\(hero.id).jpg")
                             .matchedGeometryEffect(id: "hero-\(hero.id)", in: ns)
                             .frame(width: size.width, height: size.height)
-                            .clipShape(.rect(cornerRadius: 12))
-                            .shadow(color: .black.opacity(0.24), radius: 34, y: 22)
+                            .clipShape(.rect(cornerRadius: m.s(12)))
+                            .shadow(color: .black.opacity(0.24), radius: m.s(34), y: m.s(22))
                             .onTapGesture { store.open(store.sessionItems, store.sessionItems.firstIndex(of: hero) ?? 0, origin: "hero") }
                             .transition(.identity)
                     }
@@ -289,10 +292,10 @@ struct RediscoverSection: View {
                 .id(hero.id)
                 .transition(.blurUp)
                 .scrollOut()
-                .padding(.top, clamp(m.h * 0.04, 16, 44))
+                .padding(.top, m.s(clamp(m.h * 0.04, 16, 44)))
 
                 ZStack {   // o título velho e o novo ocupam o mesmo lugar durante a troca
-                VStack(spacing: clamp(m.h * 0.018, 10, 18)) {
+                VStack(spacing: m.s(clamp(m.h * 0.018, 10, 18))) {
                     RiseTitle(parts: [("\(cleanFolder(s.folder)),", Theme.ink), ("em \(dayMonth(s.day))", Theme.ink2)],
                               font: Theme.sans(m.title, .medium), size: m.title, tracking: -m.title * 0.034, delay: 0.1 + intro)
                     Text("\(ago(s.days_ago)) · \(fmt(s.n)) fotografias · \(s.day.prefix(4))")
@@ -302,23 +305,23 @@ struct RediscoverSection: View {
                         spin += 1
                         Task { await store.rediscover() }
                     } label: {
-                        HStack(spacing: 8) {
+                        HStack(spacing: m.s(8)) {
                             Text("outra lembrança")
                             Image(systemName: "arrow.trianglehead.2.clockwise")
                                 .symbolEffect(.rotate, value: spin)
                         }
-                        .font(Theme.sans(16, .medium))
+                        .font(Theme.sans(m.s(16), .medium))
                         .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 18).padding(.vertical, 9)
+                        .padding(.horizontal, m.s(18)).padding(.vertical, m.s(9))
                     }
                     .buttonStyle(.plain)
                     // o vidro fica só no fundo: o texto por cima é desenhado como o resto (nítido no zoom)
                     .background(Capsule().fill(.clear).glassEffect(.regular.tint(Theme.paper.opacity(0.55)).interactive(), in: .capsule))
                     .help("Sortear outra sessão (⌘N)")
-                    .padding(.top, 4)
+                    .padding(.top, m.s(4))
                     .reveal(delay: 0.65 + intro, y: 10)
                 }
-                .padding(.top, clamp(m.h * 0.045, 20, 56))
+                .padding(.top, m.s(clamp(m.h * 0.045, 20, 56)))
                 .padding(.horizontal, m.edge)
                 .id(s.key)
                 .transition(.opacity.animation(Theme.expo(0.4)))
@@ -326,12 +329,12 @@ struct RediscoverSection: View {
                 .scrollOut()
 
                 strip(m)
-                    .padding(.top, clamp(m.h * 0.06, 28, 72))
+                    .padding(.top, m.s(clamp(m.h * 0.06, 28, 72)))
                     .scrollOut()
 
                 Text("Ao fundo: John Constable, Estudo de nuvens, c. 1822 · domínio público")
                     .caps(10, color: Theme.ink2.opacity(0.8))
-                    .padding(.top, clamp(m.h * 0.03, 14, 34))
+                    .padding(.top, m.s(clamp(m.h * 0.03, 14, 34)))
                     .scrollIn(y: 16, blur: 3)
             }
         }
@@ -345,16 +348,17 @@ struct RediscoverSection: View {
 
     /// A foto do topo cabe na janela junto com o título e o botão, sem rolar.
     private func heroSize(_ p: Photo, _ m: Metrics) -> CGSize {
-        let top: CGFloat = m.compact ? 175 : 130
-        let maxW = min(m.w - m.edge * 2, 1180)
-        let maxH = max(260, m.h - top - m.title * 1.25 - 150)
+        let b = Metrics(w: m.w, h: m.h)          // calcula no tamanho normal e depois aplica o zoom
+        let top: CGFloat = b.compact ? 175 : 130
+        let maxW = min(b.w - b.edge * 2, 1180)
+        let maxH = max(260, b.h - top - b.title * 1.25 - 150)
         let w = min(maxW, maxH * p.ratio)
-        return CGSize(width: w, height: w / p.ratio)
+        return CGSize(width: w * m.z, height: w / p.ratio * m.z)
     }
 
     private func strip(_ m: Metrics) -> some View {
         ScrollView(.horizontal) {
-            HStack(spacing: clamp(m.w * 0.009, 8, 14)) {
+            HStack(spacing: m.s(clamp(m.w * 0.009, 8, 14))) {
                 ForEach(Array(store.sessionItems.prefix(16).enumerated()), id: \.element.id) { i, p in
                     StripThumb(photo: p, height: m.strip, hidden: store.isHidden(p.id, "strip"), ns: ns) {
                         store.open(store.sessionItems, i, origin: "strip")
@@ -363,8 +367,8 @@ struct RediscoverSection: View {
                 }
             }
             .padding(.horizontal, m.edge)
-            .padding(.vertical, 16)
-            .frame(minWidth: m.w)
+            .padding(.vertical, m.s(16))
+            .frame(minWidth: m.W)
         }
         .scrollIndicators(.never)
     }
@@ -376,6 +380,7 @@ struct StripThumb: View {
     let hidden: Bool
     let ns: Namespace.ID
     var action: () -> Void
+    @Environment(\.uiZoom) private var z
     @State private var hover = false
 
     var body: some View {
@@ -389,8 +394,8 @@ struct StripThumb: View {
                         .transition(.identity)
                 }
             }
-            .clipShape(.rect(cornerRadius: 3))
-            .shadow(color: .black.opacity(hover ? 0.2 : 0.08), radius: hover ? 14 : 4, y: hover ? 8 : 2)
+            .clipShape(.rect(cornerRadius: 3 * z))
+            .shadow(color: .black.opacity(hover ? 0.2 : 0.08), radius: (hover ? 14 : 4) * z, y: (hover ? 8 : 2) * z)
             .onHover { h in withAnimation(Theme.expo(h ? 0.9 : 0.6)) { hover = h } }
             .onTapGesture(perform: action)
     }
@@ -411,13 +416,13 @@ struct ArchiveSection: View {
         let m = store.metrics
         VStack(spacing: 0) {
             // busca
-            HStack(alignment: .center, spacing: 16) {
+            HStack(alignment: .center, spacing: m.s(16)) {
                 Image(systemName: "magnifyingglass").font(.system(size: m.search * 0.62)).foregroundStyle(Theme.ink2)
                 if searchActive || !store.query.isEmpty {
                     TextField("", text: $store.query, prompt: Text("procure uma cena, um gesto, uma luz").foregroundColor(Theme.ink2.opacity(0.55)))
                         .textFieldStyle(.plain)
                         .font(Theme.sans(m.search))
-                        .tracking(-0.6)
+                        .tracking(m.s(-0.6))
                         .foregroundStyle(Theme.ink)
                         .focused($searchFocused)
                         .onChange(of: store.query) { _, _ in store.queryChanged() }
@@ -427,7 +432,7 @@ struct ArchiveSection: View {
                 } else {
                     Text("procure uma cena, um gesto, uma luz")
                         .font(Theme.sans(m.search))
-                        .tracking(-0.6)
+                        .tracking(m.s(-0.6))
                         .foregroundStyle(Theme.ink2.opacity(0.55))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(.rect)
@@ -437,51 +442,51 @@ struct ArchiveSection: View {
                 }
                 if !store.query.isEmpty {
                     Button { store.query = ""; store.queryChanged() } label: {
-                        Image(systemName: "xmark.circle.fill").font(.system(size: 20)).foregroundStyle(Theme.ink2)
+                        Image(systemName: "xmark.circle.fill").font(.system(size: m.s(20))).foregroundStyle(Theme.ink2)
                     }
                     .buttonStyle(.plain)
                     .transition(.blurUp)
                 }
             }
-            .padding(.bottom, 12)
+            .padding(.bottom, m.s(12))
             .overlay(alignment: .bottom) {
                 ZStack(alignment: .leading) {
-                    Rectangle().fill(Theme.ink2.opacity(0.45)).frame(height: 1)
-                    Rectangle().fill(Theme.ink).frame(height: 1.5)
+                    Rectangle().fill(Theme.ink2.opacity(0.45)).frame(height: m.s(1))
+                    Rectangle().fill(Theme.ink).frame(height: m.s(1.5))
                         .scaleEffect(x: searchFocused ? 1 : 0, anchor: .leading)
                 }
             }
             .animation(Theme.expo(0.8), value: searchFocused)
             .animation(Theme.expo(0.5), value: store.query.isEmpty)
-            .frame(maxWidth: 880)
+            .frame(maxWidth: m.s(880))
             .onChange(of: store.focusSearchTick) { _, _ in searchActive = true; searchFocused = true }
             .scrollIn()
 
             // pastas
-            FlowLayout(spacing: clamp(m.w * 0.018, 16, 28), lineSpacing: 6) {
+            FlowLayout(spacing: m.s(clamp(m.w * 0.018, 16, 28)), lineSpacing: m.s(6)) {
                 FolderButton(title: "Todas", count: store.meta?.total ?? 0, size: m.folder, on: store.folder == nil) { store.pick(folder: nil) }
                 ForEach(store.meta?.folders ?? [], id: \.self) { f in
                     FolderButton(title: cleanFolder(f.folder), count: f.n, size: m.folder, on: store.folder == f.folder) { store.pick(folder: f.folder) }
                 }
             }
-            .frame(maxWidth: 1180)
-            .padding(.top, clamp(m.h * 0.05, 24, 48))
+            .frame(maxWidth: m.s(1180))
+            .padding(.top, m.s(clamp(m.h * 0.05, 24, 48)))
             .scrollIn()
 
             // anos
-            FlowLayout(spacing: 26) {
+            FlowLayout(spacing: m.s(26), lineSpacing: m.s(4)) {
                 YearButton(title: "Todos os anos", on: store.year == nil) { store.pick(year: nil) }
                 ForEach((store.meta?.years ?? []).compactMap(\.y), id: \.self) { y in
                     YearButton(title: y, on: store.year == y) { store.pick(year: y) }
                 }
             }
-            .padding(.top, clamp(m.h * 0.025, 14, 26))
+            .padding(.top, m.s(clamp(m.h * 0.025, 14, 26)))
             .scrollIn()
 
             // situação
-            HStack(spacing: 14) {
+            HStack(spacing: m.s(14)) {
                 Text(store.statusLine)
-                    .font(Theme.sans(18, .medium))
+                    .font(Theme.sans(m.s(18), .medium))
                     .foregroundStyle(Theme.ink2)
                     .contentTransition(.numericText())
                 if store.similarTo != nil {
@@ -489,27 +494,27 @@ struct ArchiveSection: View {
                         .transition(.blurUp)
                 }
             }
-            .frame(minHeight: 30)
-            .padding(.top, clamp(m.h * 0.05, 24, 52))
-            .padding(.bottom, clamp(m.h * 0.03, 16, 30))
+            .frame(minHeight: m.s(30))
+            .padding(.top, m.s(clamp(m.h * 0.05, 24, 52)))
+            .padding(.bottom, m.s(clamp(m.h * 0.03, 16, 30)))
             .animation(Theme.expo(0.7), value: store.statusLine)
 
             grid(m)
         }
         .padding(.horizontal, m.edge)
-        .padding(.bottom, clamp(m.h * 0.15, 60, 160))
+        .padding(.bottom, m.s(clamp(m.h * 0.15, 60, 160)))
     }
 
     private func grid(_ m: Metrics) -> some View {
         Group {
             if store.items.isEmpty && !store.loading {
                 Text(store.query.isEmpty ? "Nenhuma foto aqui ainda." : "Nada parecido com isso. Tente descrever a cena de outro jeito.")
-                    .font(Theme.sans(22, .medium))
+                    .font(Theme.sans(m.s(22), .medium))
                     .foregroundStyle(Theme.ink2)
-                    .padding(.vertical, 70)
+                    .padding(.vertical, m.s(70))
                     .transition(.blurUp)
             } else {
-                let rows = JustifiedRows.make(store.items, width: m.w - m.edge * 2, target: m.rowHeight, gap: m.gap)
+                let rows = JustifiedRows.make(store.items, width: m.W - m.edge * 2, target: m.rowHeight, gap: m.gap)
                 LazyVStack(spacing: m.gap) {
                     ForEach(rows) { row in
                         HStack(alignment: .top, spacing: m.gap) {
@@ -539,22 +544,23 @@ struct FolderButton: View {
     let size: CGFloat
     let on: Bool
     var action: () -> Void
+    @Environment(\.uiZoom) private var z
     @State private var hover = false
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 4 * z) {
                 Text(title)
                     .font(Theme.sans(size, .medium))
                     .tracking(-size * 0.018)
                     .foregroundStyle(on || hover ? Theme.ink : Theme.ink2)
                     .overlay(alignment: .bottom) {
-                        Rectangle().fill(Theme.ink).frame(height: 1.5).offset(y: 5)
+                        Rectangle().fill(Theme.ink).frame(height: 1.5 * z).offset(y: 5 * z)
                             .scaleEffect(x: on ? 1 : (hover ? 0.35 : 0), anchor: .leading)
                             .opacity(on ? 1 : 0.5)
                     }
                 Text(fmt(count))
-                    .font(Theme.sans(11, .semibold))
+                    .font(Theme.sans(11 * z, .semibold))
                     .foregroundStyle(Theme.ink2.opacity(0.8))
                     .baselineOffset(size * 0.5)
             }
@@ -570,6 +576,7 @@ struct YearButton: View {
     let title: String
     let on: Bool
     var action: () -> Void
+    @Environment(\.uiZoom) private var z
     @State private var hover = false
 
     var body: some View {
@@ -577,7 +584,7 @@ struct YearButton: View {
             Text(title)
                 .caps(13.5, color: on || hover ? Theme.ink : Theme.ink2)
                 .overlay(alignment: .bottom) {
-                    Rectangle().fill(Theme.ink).frame(height: 1.2).offset(y: 4)
+                    Rectangle().fill(Theme.ink).frame(height: 1.2 * z).offset(y: 4 * z)
                         .scaleEffect(x: on ? 1 : (hover ? 0.35 : 0))
                         .opacity(on ? 1 : 0.5)
                 }

@@ -247,25 +247,28 @@ struct PhotoCell: View {
     let ns: Namespace.ID
     var action: () -> Void
 
+    @Environment(\.uiZoom) private var z
     @State private var hover = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8 * z) {
             Color.clear
                 .frame(width: size.width, height: size.height)
                 .overlay {
                     if !hidden {
-                        RemoteImage(path: "thumb/\(photo.id).jpg")
+                        // com zoom alto a miniatura (640 px) ficaria borrada: vem uma versão maior da foto
+                        RemoteImage(path: z >= 1.5 ? "full/\(photo.id)?max=1800" : "thumb/\(photo.id).jpg",
+                                    placeholder: z >= 1.5 ? "thumb/\(photo.id).jpg" : nil)
                             .scaleEffect(hover ? 1.045 : 1)
                             .matchedGeometryEffect(id: "grid-\(photo.id)", in: ns)
                             .transition(.identity)   // volta opaca, sem rastro
                     }
                 }
-                .clipShape(.rect(cornerRadius: 4))
-                .shadow(color: .black.opacity(hover ? 0.16 : 0.07), radius: hover ? 18 : 6, y: hover ? 10 : 3)
+                .clipShape(.rect(cornerRadius: 4 * z))
+                .shadow(color: .black.opacity(hover ? 0.16 : 0.07), radius: (hover ? 18 : 6) * z, y: (hover ? 10 : 3) * z)
             HStack {
                 Text(cleanFolder(photo.folder))
-                Spacer(minLength: 8)
+                Spacer(minLength: 8 * z)
                 Text(shortDate(photo.taken_at))
             }
             .caps(10.5)
@@ -289,15 +292,16 @@ struct CapsButton: View {
     var symbol: String? = nil
     var spinning = false
     var action: () -> Void
+    @Environment(\.uiZoom) private var z
     @State private var hover = false
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 0) {
-                HStack(spacing: 8) {
+                HStack(spacing: 8 * z) {
                     if let symbol {
                         Image(systemName: symbol)
-                            .font(.system(size: size * 0.9, weight: .semibold))
+                            .font(.system(size: size * 0.9 * z, weight: .semibold))
                             .symbolEffect(.rotate, options: .repeating, isActive: spinning)
                     }
                     Text(title).contentTransition(.numericText())
@@ -306,9 +310,9 @@ struct CapsButton: View {
             }
             .overlay(alignment: .bottom) {
                 Capsule().fill(Theme.ink)
-                    .frame(width: active ? 18 : (hover ? 10 : 0), height: 2)
+                    .frame(width: (active ? 18 : (hover ? 10 : 0)) * z, height: 2 * z)
                     .opacity(active || hover ? 1 : 0)
-                    .offset(y: 8)
+                    .offset(y: 8 * z)
             }
             .contentShape(.rect)
         }

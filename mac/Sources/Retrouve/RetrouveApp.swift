@@ -30,14 +30,11 @@ struct RetrouveApp: App {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .toolbar) {
                 // mesmo zoom da pinça: só amplia, nítido
-                Button("Ampliar") {
-                    if Zoom.shared.scale <= 1.001 { Zoom.shared.anchor = .center }
-                    withAnimation(Theme.expo(0.5)) { Zoom.shared.set(Zoom.shared.scale * 1.25) }
-                }
-                .keyboardShortcut("+")
-                Button("Reduzir") { withAnimation(Theme.expo(0.5)) { Zoom.shared.set(Zoom.shared.scale / 1.25) } }
+                Button("Ampliar") { Zoom.shared.step(1.25) }
+                    .keyboardShortcut("+")
+                Button("Reduzir") { Zoom.shared.step(1 / 1.25) }
                     .keyboardShortcut("-")
-                Button("Tamanho real") { withAnimation(Theme.expo(0.5)) { Zoom.shared.set(1) } }
+                Button("Tamanho real") { Zoom.shared.step(1 / Zoom.shared.scale) }
                     .keyboardShortcut("0")
                 Divider()
             }

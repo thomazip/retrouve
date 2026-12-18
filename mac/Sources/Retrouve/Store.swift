@@ -44,7 +44,7 @@ final class Store {
     var focusSearchTick = 0
     var scrollTarget: String?
     var viewport = CGSize(width: 1440, height: 900)
-    var metrics: Metrics { Metrics(w: viewport.width, h: viewport.height) }
+    var metrics: Metrics { Metrics(w: viewport.width, h: viewport.height, z: Zoom.shared.scale) }
 
     /// A foto some do lugar enquanto está aberta (ela "voa" para a foto aberta e volta).
     func isHidden(_ id: Int, _ origin: String) -> Bool {

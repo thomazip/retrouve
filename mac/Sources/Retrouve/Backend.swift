@@ -152,7 +152,9 @@ final class Backend {
     }
 
     func data(_ path: String) async -> Data? {
-        try? await session.data(from: Self.base.appending(path: path)).0
+        // o caminho pode ter "?max=…" (foto média para a grade com zoom)
+        guard let url = URL(string: path, relativeTo: Self.base)?.absoluteURL else { return nil }
+        return try? await session.data(from: url).0
     }
 }
 
@@ -166,7 +168,10 @@ final class ImageStore {
     private let cache = NSCache<NSString, NSImage>()
     private var inflight: [String: Task<NSImage?, Never>] = [:]
 
-    init() { cache.countLimit = 900 }
+    init() {
+        cache.countLimit = 900
+        cache.totalCostLimit = 700_000_000   // ~700 MB de imagens decodificadas, no máximo
+    }
 
     func cached(_ path: String) -> NSImage? { cache.object(forKey: path as NSString) }
 
@@ -185,7 +190,10 @@ final class ImageStore {
         inflight[path] = t
         let img = await t.value
         inflight[path] = nil
-        if let img { cache.setObject(img, forKey: path as NSString) }
+        if let img {
+            let px = img.representations.first.map { $0.pixelsWide * $0.pixelsHigh } ?? 0
+            cache.setObject(img, forKey: path as NSString, cost: max(px, 1) * 4)
+        }
         return img
     }
 }

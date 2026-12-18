@@ -33,11 +33,38 @@ enum Theme {
     }
 }
 
-extension View {
-    /// Rótulo em maiúsculas espaçadas (menus, datas, contagens).
-    func caps(_ size: CGFloat = 12, color: Color = Theme.ink2) -> some View {
-        font(Theme.sans(size, .semibold)).tracking(size * 0.13).textCase(.uppercase).foregroundStyle(color)
+// MARK: - Zoom da página (pinça): dentro da página tudo cresce junto e é desenhado de novo no tamanho maior
+
+private struct UIZoomKey: EnvironmentKey { static let defaultValue: CGFloat = 1 }
+extension EnvironmentValues {
+    /// Quanto a página está ampliada (1 = normal). Só vale dentro da página; menu flutuante e foto aberta ficam em 1.
+    var uiZoom: CGFloat {
+        get { self[UIZoomKey.self] }
+        set { self[UIZoomKey.self] = newValue }
     }
+}
+
+/// Rótulo em maiúsculas espaçadas (menus, datas, contagens), no tamanho do zoom da página.
+struct Caps: ViewModifier {
+    let size: CGFloat
+    let color: Color
+    @Environment(\.uiZoom) private var z
+    func body(content: Content) -> some View {
+        content.font(Theme.sans(size * z, .semibold)).tracking(size * 0.13 * z).textCase(.uppercase).foregroundStyle(color)
+    }
+}
+
+/// Letra Switzer no tamanho do zoom da página.
+struct Sans: ViewModifier {
+    let size: CGFloat
+    let weight: Font.Weight
+    @Environment(\.uiZoom) private var z
+    func body(content: Content) -> some View { content.font(Theme.sans(size * z, weight)) }
+}
+
+extension View {
+    func caps(_ size: CGFloat = 12, color: Color = Theme.ink2) -> some View { modifier(Caps(size: size, color: color)) }
+    func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View { modifier(Sans(size: size, weight: weight)) }
 }
 
 // MARK: - Grão de filme
@@ -117,30 +144,42 @@ struct SkyBackground: View {
 func clamp(_ v: CGFloat, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat { min(max(v, lo), hi) }
 
 /// Tamanhos e espaços que seguem a janela (nada de espaço fixo entre as partes).
+/// Com zoom (z > 1), tudo sai multiplicado por z a partir da janela normal: a página fica igual, só maior.
 struct Metrics {
-    var w: CGFloat
-    var h: CGFloat
-    var edge: CGFloat { clamp(w * 0.04, 20, 72) }
-    var section: CGFloat { clamp(h * 0.16, 64, 200) }
-    var title: CGFloat { clamp(w * 0.044, 34, 78) }
-    var search: CGFloat { clamp(w * 0.024, 22, 38) }
-    var folder: CGFloat { clamp(w * 0.019, 19, 30) }
-    var rowHeight: CGFloat { clamp(w * 0.2, 170, 380) }
-    var gap: CGFloat { clamp(w * 0.016, 12, 26) }
-    var strip: CGFloat { clamp(h * 0.2, 120, 210) }
-    var mark: CGFloat { clamp(w * 0.035, 30, 54) }   // tamanho da letra do nome no topo
+    var w: CGFloat                 // largura da janela
+    var h: CGFloat                 // altura da janela
+    var z: CGFloat = 1             // zoom da página
+    var W: CGFloat { w * z }       // largura da página
+    func s(_ v: CGFloat) -> CGFloat { v * z }   // valores fixos também crescem com o zoom
+    var edge: CGFloat { clamp(w * 0.04, 20, 72) * z }
+    var section: CGFloat { clamp(h * 0.16, 64, 200) * z }
+    var title: CGFloat { clamp(w * 0.044, 34, 78) * z }
+    var search: CGFloat { clamp(w * 0.024, 22, 38) * z }
+    var folder: CGFloat { clamp(w * 0.019, 19, 30) * z }
+    var rowHeight: CGFloat { clamp(w * 0.2, 170, 380) * z }
+    var gap: CGFloat { clamp(w * 0.016, 12, 26) * z }
+    var strip: CGFloat { clamp(h * 0.2, 120, 210) * z }
+    var mark: CGFloat { clamp(w * 0.035, 30, 54) * z }   // tamanho da letra do nome no topo
     var compact: Bool { w < 1000 }
 }
 
-/// Zoom de pinça do app todo, como no navegador: só amplia a tela (o layout não muda).
-/// O app passa a desenhar na resolução do zoom, para letras e traços continuarem nítidos.
+/// Zoom de pinça da página, como no navegador: o arranjo não muda, a página só fica maior.
+/// Durante a pinça a tela é ampliada como imagem (gesto fluido); ao soltar, a página é desenhada
+/// de novo no tamanho novo (letras, traços e fotos nítidos, sem pixel aparente).
 @MainActor @Observable
 final class Zoom {
     static let shared = Zoom()
     static let range: ClosedRange<CGFloat> = 1...4
-    var scale: CGFloat = 1              // zoom já assentado
+    var scale: CGFloat = 1              // zoom já assentado (a página é desenhada nesse tamanho)
     var live: CGFloat = 1               // multiplicador durante a pinça
     var anchor: UnitPoint = .center     // ponto da janela que fica parado
+    var commitTick = 0                  // pedido de assentar o zoom (⌘+ ⌘− ⌘0)
     var total: CGFloat { scale * live }
     func set(_ v: CGFloat) { scale = min(max(v, Self.range.lowerBound), Self.range.upperBound) }
+    /// ⌘+ / ⌘− / ⌘0: mesmo caminho da pinça, centrado na janela.
+    func step(_ factor: CGFloat) {
+        anchor = .center
+        live = min(max(factor, Self.range.lowerBound / scale), Self.range.upperBound / scale)
+        commitTick += 1
+    }
 }

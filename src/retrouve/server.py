@@ -13,18 +13,28 @@ logging.getLogger("transformers").setLevel(logging.ERROR)
 UI = Path(__file__).parent / "ui" / "index.html"
 
 
-def full_image(pid: int) -> tuple[bytes, str] | None:
+def full_image(pid: int, max_side: int | None = None) -> tuple[bytes, str] | None:
+    """Foto inteira para ver no app. Com max_side, uma versão menor feita só na memória
+    (para a grade com zoom: mais nítida que a miniatura, mais leve que o original)."""
     path = path_of(pid)
     if not path:
         return None
     p = Path(path)
     ext = p.suffix.lower()
-    if ext in (".jpg", ".jpeg", ".png"):
+    if ext in (".jpg", ".jpeg", ".png") and not max_side:
         return p.read_bytes(), "image/png" if ext == ".png" else "image/jpeg"
+    if ext in (".jpg", ".jpeg", ".png"):
+        from PIL import Image, ImageOps
+        img = Image.open(p)
+        img.draft("RGB", (max_side, max_side))   # o JPEG já abre reduzido (rápido)
+        img = ImageOps.exif_transpose(img).convert("RGB")
+        img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+        buf = io.BytesIO(); img.save(buf, "JPEG", quality=88)
+        return buf.getvalue(), "image/jpeg"
     # RAW, HEIC, TIFF: converte para JPEG só na memória (o original não é tocado).
     from .indexer import open_image, read_exif
     img = open_image(p, read_exif([p]).get(str(p), {})).convert("RGB")
-    img.thumbnail((2560, 2560))
+    img.thumbnail((max_side or 2560, max_side or 2560))
     buf = io.BytesIO(); img.save(buf, "JPEG", quality=90)
     return buf.getvalue(), "image/jpeg"
 
@@ -75,7 +85,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def route(self, u, q, parts):
         if parts[0] == "full":
-            res = full_image(int(parts[1]))
+            m = q.get("max")
+            res = full_image(int(parts[1]), max(320, min(int(m), 4000)) if m and m.isdigit() else None)
             return self.send(*res, cache=True) if res else self.json({}, 404)
         if u.path == "/api/rediscover":
             return self.json(rediscover(q.get("skip")))
