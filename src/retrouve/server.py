@@ -61,6 +61,9 @@ class Handler(BaseHTTPRequestHandler):
                 f = UI.parent / "fonts" / Path(parts[1]).name
                 css = f.suffix == ".css"
                 return self.send(f.read_bytes(), "text/css" if css else "font/woff2", cache=not css) if f.exists() else self.json({}, 404)
+            if parts[0] == "img" and len(parts) == 2:
+                f = UI.parent / "img" / Path(parts[1]).name
+                return self.send(f.read_bytes(), "image/jpeg", cache=True) if f.is_file() else self.json({}, 404)
             if u.path == "/api/reindex":
                 return self.json(reindex_state)
             if parts[0] in ("full", "api"):
