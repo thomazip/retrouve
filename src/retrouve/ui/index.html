@@ -407,7 +407,7 @@ function step(d) { if (state.open < 0) return; const j = state.open + d; if (j >
 /* ---------- fundo: sobe devagar com a rolagem (parallax) ---------- */
 const tela = $(".fundo .tela");
 let pend = false;
-function parallax() { pend = false; tela.style.transform = `translate3d(0, ${-Math.min(scrollY * 0.18, innerHeight * 0.75)}px, 0)`; }
+function parallax() { pend = false; tela.style.transform = `translate3d(0, ${-Math.min(scrollY * 0.035, innerHeight * 0.75)}px, 0)`; }
 addEventListener("scroll", () => { if (!pend) { pend = true; requestAnimationFrame(parallax); } }, { passive: true });
 
 /* ---------- nome escrito à mão ---------- */

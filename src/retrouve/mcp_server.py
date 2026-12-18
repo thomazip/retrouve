@@ -130,17 +130,22 @@ def _ensure_ui() -> bool:
 
 @mcp.tool()
 def abrir_no_retrouve(descricao: str | None = None, foto_id: int | None = None) -> str:
-    """Abre a interface do Retrouve no navegador do Thomaz, já com a busca feita ou com uma foto aberta."""
-    if not _ensure_ui():
-        return "Não consegui ligar a interface do Retrouve."
+    """Abre o app Retrouve no Mac do Thomaz, já com a busca feita ou com uma foto aberta."""
     q = {}
     if descricao:
         q["q"] = descricao
     if foto_id:
         q["foto"] = str(foto_id)
+    if (Path.home() / "Applications/Retrouve.app").exists():
+        # app nativo: ele mesmo liga o motor de busca
+        url = "retrouve://abrir" + ("?" + urllib.parse.urlencode(q) if q else "")
+        subprocess.run(["open", url])
+        return f"Aberto no app: {url}"
+    if not _ensure_ui():
+        return "Não consegui ligar a interface do Retrouve."
     url = URL + ("/?" + urllib.parse.urlencode(q) if q else "/")
     subprocess.run(["open", url])
-    return f"Aberto: {url}"
+    return f"Aberto no navegador: {url}"
 
 
 def run():

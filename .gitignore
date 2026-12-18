@@ -8,3 +8,9 @@ wheels/
 
 # Virtual environments
 .venv
+
+# app nativo (SwiftPM)
+.build/
+
+# backup do lançador antigo (AppleScript)
+design/lancador-applescript.app/
