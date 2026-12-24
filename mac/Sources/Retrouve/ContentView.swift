@@ -363,8 +363,9 @@ struct RediscoverSection: View {
                     .padding(.top, m.s(clamp(m.h * 0.06, 28, 72)))
                     .scrollOut()
 
-                Text("Ao fundo: John Constable, Estudo de nuvens, c. 1822 · domínio público")
+                Text(Backdrops.shared.credit)
                     .caps(10, color: Theme.ink2.opacity(0.8))
+                    .contentTransition(.opacity)
                     .padding(.top, m.s(clamp(m.h * 0.03, 14, 34)))
                     .scrollIn(y: 16, blur: 3)
             }
@@ -505,14 +506,19 @@ struct ArchiveSection: View {
             .scrollIn()
 
             // anos
-            FlowLayout(spacing: m.s(26), lineSpacing: m.s(4)) {
-                YearButton(title: "Todos os anos", on: store.year == nil) { store.pick(year: nil) }
-                ForEach((store.meta?.years ?? []).compactMap(\.y), id: \.self) { y in
-                    YearButton(title: y, on: store.year == y) { store.pick(year: y) }
+            // só os que o álbum tem; com um ano só não há o que escolher, e a linha some
+            let years = store.years(of: store.folder)
+            if years.count > 1 {
+                FlowLayout(spacing: m.s(26), lineSpacing: m.s(4)) {
+                    YearButton(title: "Todos os anos", on: store.year == nil) { store.pick(year: nil) }
+                    ForEach(years, id: \.self) { y in
+                        YearButton(title: y, on: store.year == y) { store.pick(year: y) }
+                    }
                 }
+                .padding(.top, m.s(clamp(m.h * 0.025, 14, 26)))
+                .scrollIn()
+                .transition(.opacity)
             }
-            .padding(.top, m.s(clamp(m.h * 0.025, 14, 26)))
-            .scrollIn()
 
             // situação
             HStack(spacing: m.s(14)) {

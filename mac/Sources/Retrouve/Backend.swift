@@ -38,7 +38,7 @@ struct Detail: Codable {
 struct Page: Codable { let total: Int; let items: [Photo] }
 
 struct Meta: Codable {
-    struct Folder: Codable, Hashable { let folder: String; let n: Int }
+    struct Folder: Codable, Hashable { let folder: String; let n: Int; let years: [String]? }
     struct Year: Codable, Hashable { let y: String?; let n: Int }
     let total: Int
     let folders: [Folder]

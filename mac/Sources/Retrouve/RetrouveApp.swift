@@ -37,6 +37,22 @@ struct RetrouveApp: App {
                 Button("Tamanho real") { Zoom.shared.step(1 / Zoom.shared.scale) }
                     .keyboardShortcut("0")
                 Divider()
+                Picker("Fundo", selection: Binding(get: { Backdrops.shared.pinned ?? "" },
+                                                   set: { Backdrops.shared.pin($0.isEmpty ? nil : $0) })) {
+                    Text("Carrossel (trocam sozinhos)").tag("")
+                    ForEach(Backdrops.shared.themes, id: \.self) { t in
+                        Section(t) {
+                            ForEach(Backdrops.shared.all.filter { $0.tema == t }) { b in Text(b.label).tag(b.id) }
+                        }
+                    }
+                }
+                Picker("Trocar o fundo a cada", selection: Binding(get: { Backdrops.shared.interval },
+                                                                   set: { Backdrops.shared.setInterval($0) })) {
+                    ForEach(Backdrops.intervals, id: \.1) { i in Text(i.0).tag(i.1) }
+                }
+                .disabled(Backdrops.shared.pinned != nil)
+                Button("Próximo fundo") { Backdrops.shared.next() }
+                    .keyboardShortcut("b")
                 Picker("Cor das letras", selection: Binding(get: { Palettes.shared.currentID },
                                                             set: { id in withAnimation(Theme.expo(0.6)) { Palettes.shared.pick(id) } })) {
                     ForEach(Palettes.all) { p in Text(p.name).tag(p.id) }

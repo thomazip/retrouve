@@ -101,48 +101,6 @@ struct GrainOverlay: View {
     }
 }
 
-// MARK: - Céu de John Constable (Estudo de nuvens, c. 1822, domínio público)
-
-enum Sky {
-    static let image: NSImage? = Bundle.main.url(forResource: "ceu", withExtension: "jpg").flatMap(NSImage.init(contentsOf:))
-}
-
-/// Fundo pintado: sobe bem devagar com a rolagem e as nuvens andam sozinhas.
-struct SkyBackground: View {
-    var scroll: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drift = false
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            ZStack(alignment: .top) {
-                Theme.paper
-                if let img = Sky.image {
-                    Image(nsImage: img)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: w * 1.1, height: h * 1.9, alignment: .top)
-                        .scaleEffect(drift ? 1.08 : 1, anchor: .center)
-                        .offset(x: drift ? -w * 0.025 : -w * 0.05, y: -min(scroll * 0.035, h * 0.75) - h * 0.03)
-                        .frame(width: w, height: h, alignment: .top)
-                        .clipped()
-                }
-                LinearGradient(stops: [
-                    .init(color: Theme.paper.opacity(0.24), location: 0),
-                    .init(color: Theme.paper.opacity(0.40), location: 0.3),
-                    .init(color: Theme.paper.opacity(0.56), location: 0.75),
-                ], startPoint: .top, endPoint: .bottom)
-            }
-        }
-        .ignoresSafeArea()
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 38).repeatForever(autoreverses: true)) { drift = true }
-        }
-    }
-}
-
 func clamp(_ v: CGFloat, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat { min(max(v, lo), hi) }
 
 // MARK: - Paletas das letras (tons pastéis legíveis sobre o céu)

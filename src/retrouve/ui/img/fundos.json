@@ -1,0 +1,146 @@
+[
+ {
+  "id": "ceu",
+  "tema": "Nuvens",
+  "arquivo": "ceu-constable.jpg",
+  "autor": "John Constable",
+  "titulo": "Estudo de nuvens",
+  "ano": "c. 1822",
+  "foco": 50
+ },
+ {
+  "id": "monet-pourville",
+  "tema": "Mar",
+  "arquivo": "fundo-monet-pourville.jpg",
+  "autor": "Claude Monet",
+  "titulo": "Maré baixa em Pourville",
+  "ano": "1882",
+  "foco": 70
+ },
+ {
+  "id": "lane-boston",
+  "tema": "Barcos",
+  "arquivo": "fundo-lane-boston.jpg",
+  "autor": "Fitz Henry Lane",
+  "titulo": "Porto de Boston",
+  "ano": "c. 1846–47",
+  "foco": 78
+ },
+ {
+  "id": "bonington-veneza",
+  "tema": "Cidades",
+  "arquivo": "fundo-bonington-veneza.jpg",
+  "autor": "Richard Parkes Bonington",
+  "titulo": "O Palácio Ducal, Veneza",
+  "ano": "1826",
+  "foco": 60
+ },
+ {
+  "id": "wilson-gales",
+  "tema": "Montanhas",
+  "arquivo": "fundo-wilson-gales.jpg",
+  "autor": "Richard Wilson",
+  "titulo": "Cader Idris, País de Gales",
+  "ano": "c. 1774",
+  "foco": 55
+ },
+ {
+  "id": "monet-ninfeias",
+  "tema": "Jardins",
+  "arquivo": "fundo-monet-ninfeias.jpg",
+  "autor": "Claude Monet",
+  "titulo": "Ninfeias (Agapanthus)",
+  "ano": "c. 1915–26",
+  "foco": 40
+ },
+ {
+  "id": "inness-outono",
+  "tema": "Bosques",
+  "arquivo": "fundo-inness-outono.jpg",
+  "autor": "George Inness",
+  "titulo": "Dia ensolarado de outono",
+  "ano": "1892",
+  "foco": 35
+ },
+ {
+  "id": "sena",
+  "tema": "Rios",
+  "arquivo": "fundo-sena.jpg",
+  "autor": "Autor desconhecido",
+  "titulo": "Margens do Sena",
+  "ano": "sem data",
+  "foco": 45
+ },
+ {
+  "id": "denis-poente",
+  "tema": "Nuvens",
+  "arquivo": "fundo-denis-poente.jpg",
+  "autor": "Simon Denis",
+  "titulo": "Nuvens ao pôr do sol perto de Roma",
+  "ano": "c. 1790",
+  "foco": 50
+ },
+ {
+  "id": "caillebotte",
+  "tema": "Mar",
+  "arquivo": "fundo-caillebotte.jpg",
+  "autor": "Gustave Caillebotte",
+  "titulo": "Casas em Trouville",
+  "ano": "1884",
+  "foco": 35
+ },
+ {
+  "id": "boudin-bordeaux",
+  "tema": "Barcos",
+  "arquivo": "fundo-boudin-bordeaux.jpg",
+  "autor": "Eugène Boudin",
+  "titulo": "Vista de Bordeaux",
+  "ano": "1874",
+  "foco": 60
+ },
+ {
+  "id": "goyen-emmerich",
+  "tema": "Cidades",
+  "arquivo": "fundo-goyen-emmerich.jpg",
+  "autor": "Jan van Goyen",
+  "titulo": "Vista de Emmerich",
+  "ano": "1645",
+  "foco": 45
+ },
+ {
+  "id": "cezanne",
+  "tema": "Montanhas",
+  "arquivo": "fundo-cezanne.jpg",
+  "autor": "Paul Cézanne",
+  "titulo": "Monte Sainte-Victoire",
+  "ano": "c. 1904",
+  "foco": 45
+ },
+ {
+  "id": "monet-antibes",
+  "tema": "Jardins",
+  "arquivo": "fundo-monet-antibes.jpg",
+  "autor": "Claude Monet",
+  "titulo": "Casa do jardineiro em Antibes",
+  "ano": "1888",
+  "foco": 45
+ },
+ {
+  "id": "pissarro-bosque",
+  "tema": "Bosques",
+  "arquivo": "fundo-pissarro-bosque.jpg",
+  "autor": "Camille Pissarro",
+  "titulo": "Beira do bosque perto de L’Hermitage",
+  "ano": "1879",
+  "foco": 50
+ },
+ {
+  "id": "ruysdael-castelo",
+  "tema": "Rios",
+  "arquivo": "fundo-ruysdael-castelo.jpg",
+  "autor": "Salomon van Ruysdael",
+  "titulo": "Castelo à beira do rio",
+  "ano": "1644",
+  "foco": 70
+ }
+]

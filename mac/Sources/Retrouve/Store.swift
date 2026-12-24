@@ -78,6 +78,7 @@ final class Store {
 
     func loadMeta() async {
         meta = try? await api.get("api/meta")
+        if let year, !years(of: folder).contains(year) { self.year = nil }
     }
 
     // MARK: redescobrir
@@ -141,7 +142,21 @@ final class Store {
         }
     }
 
-    func pick(folder: String?) { self.folder = folder; similarTo = nil; Task { await reset() } }
+    /// Só os anos que o álbum tem (sem álbum: os da biblioteca toda).
+    func years(of folder: String?) -> [String] {
+        let all = (meta?.years ?? []).compactMap(\.y)
+        guard let folder else { return all }
+        return meta?.folders.first { $0.folder == folder }?.years ?? all
+    }
+
+    func pick(folder: String?) {
+        withAnimation(Theme.expo(0.7)) {
+            self.folder = folder
+            if let year, !years(of: folder).contains(year) { self.year = nil }   // o ano escolhido não existe neste álbum
+        }
+        similarTo = nil
+        Task { await reset() }
+    }
     func pick(year: String?) { self.year = year; similarTo = nil; Task { await reset() } }
 
     func showSimilar(_ d: Detail) {
