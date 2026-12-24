@@ -48,9 +48,43 @@ def full_image(pid: int, max_side: int | None = None) -> tuple[bytes, str] | Non
     return buf.getvalue(), "image/jpeg"
 
 
+def endereco_proprio(valor: str) -> bool:
+    """Só a própria interface pode mandar pedido: este Mac ou o endereço do Tailscale.
+    Sem isto, qualquer página aberta no navegador conseguiria falar com o motor."""
+    if not valor:
+        return False
+    nome = valor.split("//")[-1].split("/")[0].split(":")[0].lower()
+    return nome in ("localhost", "127.0.0.1", "[::1]", "::1") or nome.endswith(".ts.net")
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
+
+    def pedido_legitimo(self, escrita: bool) -> bool:
+        """Barra pedido vindo de outro site (e nome de domínio apontado para cá)."""
+        if not endereco_proprio(self.headers.get("Host", "")):
+            return False
+        origem = self.headers.get("Origin")
+        if origem and not endereco_proprio(origem):
+            return False
+        if escrita:
+            # Exigir JSON obriga o navegador a pedir licença antes (que não damos):
+            # é o que impede um site qualquer de mandar comando sem a gente ver.
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return False
+            if not origem and self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+                return False
+        return True
+
+    def responder_erro(self, ex: Exception):
+        """Erro vira resposta, nunca conexão cortada. Detalhe fica no log, não na tela."""
+        if isinstance(ex, (ValueError, TypeError)):
+            return self.json({"erro": "pedido inválido"}, 400)
+        if isinstance(ex, (IndexError, KeyError, FileNotFoundError)):
+            return self.json({"erro": "não encontrado"}, 404)
+        print(f"[erro] {self.command} {self.path}: {type(ex).__name__}: {ex}", flush=True)
+        return self.json({"erro": "erro interno"}, 500)
 
     def send(self, body: bytes, ctype: str, code=200, cache=False):
         self.send_response(code)
@@ -67,6 +101,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         global last_hit
         last_hit = time.time()
+        if not self.pedido_legitimo(escrita=False):
+            return self.json({"erro": "pedido de fora"}, 403)
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         parts = u.path.strip("/").split("/")
@@ -90,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.route(u, q, parts)
             self.json({"erro": "não encontrado"}, 404)
         except Exception as ex:
-            self.json({"erro": str(ex)}, 500)
+            self.responder_erro(ex)
 
     def route(self, u, q, parts):
         if parts[0] == "full":
@@ -114,7 +150,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global last_hit
         last_hit = time.time()
-        parts = urlparse(self.path).path.strip("/").split("/")
+        if not self.pedido_legitimo(escrita=True):
+            return self.json({"erro": "pedido de fora"}, 403)
+        try:
+            self.rota_post(urlparse(self.path).path.strip("/").split("/"))
+        except Exception as ex:
+            self.responder_erro(ex)
+
+    def rota_post(self, parts):
         if parts[:2] == ["api", "reindex"]:
             start_reindex()
             return self.json(reindex_state)
@@ -127,11 +170,12 @@ class Handler(BaseHTTPRequestHandler):
             except (KeyError, ValueError, TypeError):
                 return self.json({"erro": "foto ou tags inválidas"}, 400)
             return self.json({"ok": True, "tags": tags})
-        if parts[:2] == ["api", "reveal"]:
+        if len(parts) == 3 and parts[:2] == ["api", "reveal"]:
             path = path_of(int(parts[2]))
             if path:
                 subprocess.run(["open", "-R", path])  # só mostra no Finder
                 return self.json({"ok": True})
+            return self.json({"erro": "foto não encontrada"}, 404)
         self.json({"erro": "não encontrado"}, 404)
 
 
@@ -139,22 +183,29 @@ last_hit = time.time()
 reindex_state = {"fase": "parado"}
 
 
+def estado(novo: dict):
+    """Troca o estado de uma vez só. Em dois passos (limpar e depois preencher), quem
+    perguntasse no meio recebia vazio e a tela dizia que o motor tinha parado."""
+    global reindex_state
+    reindex_state = dict(novo)
+
+
 def start_reindex():
     """Botão "Atualizar": relê a pasta Photos em segundo plano. Só mexe no índice, nunca nas fotos."""
     if reindex_state.get("fase") in ("procurando", "indexando"):
         return
-    reindex_state.clear(); reindex_state["fase"] = "procurando"
+    estado({"fase": "procurando"})
 
     def run():
         from .indexer import index
         def progress(r):
             global last_hit
             last_hit = time.time()  # não fecha por inatividade no meio da atualização
-            reindex_state.clear(); reindex_state.update(r)
+            estado(r)
         try:
             index(progress=progress, model_lock=lock)
         except Exception as ex:
-            reindex_state.clear(); reindex_state.update(fase="erro", erro=str(ex))
+            estado({"fase": "erro", "erro": str(ex)})
         finally:
             invalidate()
     threading.Thread(target=run, daemon=True).start()

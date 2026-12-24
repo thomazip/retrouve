@@ -306,6 +306,9 @@ const ago = d => d === 0 ? "hoje" : d === 1 ? "ontem" : d < 60 ? `há ${d} dias`
    o próprio navegador responde, com os dados de dados.json e os vetores de emb.bin. */
 const ESTATICO = !!window.RETROUVE_ESTATICO;
 const api = path => ESTATICO ? local(path) : fetch(path).then(r => r.json());
+/* O motor só aceita comando com cabeçalho de JSON: é isso que impede outro site
+   aberto no navegador de mandar pedido para a porta 8790 sem a gente ver. */
+const POST = { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" };
 
 const DB = { ready: null, photos: [], byId: new Map(), tags: {}, meta: null, sessions: [], E: null, row: new Map() };
 const semAcento = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -593,7 +596,7 @@ async function fillPlate(it, token) {
       <a href="/full/${d.id}${ESTATICO ? ".jpg" : ""}" download="${esc(d.filename.replace(/\.[^.]+$/, ""))}.jpg">Baixar</a>
     </div>`;
   drawTags(d);
-  if (LOCAL) $("#reveal").onclick = () => fetch(`/api/reveal/${d.id}`, { method: "POST" });
+  if (LOCAL) $("#reveal").onclick = () => fetch(`/api/reveal/${d.id}`, POST);
   $("#sim").onclick = () => { closeViewer(); goArchive(); state.similarTo = d; state.q = ""; $("#q").value = ""; reset(); };
 }
 
@@ -693,7 +696,7 @@ fetch("/img/fundos.json").then(r => r.json()).then(l => {
   if (k < 0) fundos.fixo = null;
   mostrarFundo(k < 0 ? Math.floor(Math.random() * l.length) : k, true);
   ligarCarrossel();
-});
+}).catch(() => { fundos.lista = []; });   // sem a lista, fica o fundo liso (a busca continua)
 $("#outroFundo").onclick = () => { outroFundo(true); ligarCarrossel(); };
 $("#fixarFundo").onclick = () => {
   fundos.fixo = fundos.fixo ? null : fundos.lista[fundos.i].id;
@@ -729,7 +732,7 @@ async function refreshIndex() {
   toast("Procurando mudanças na pasta Photos…");
   let s;
   try {
-    s = await fetch("/api/reindex", { method: "POST" }).then(r => r.json());
+    s = await fetch("/api/reindex", POST).then(r => r.json());
     while (s.fase === "procurando" || s.fase === "indexando") {
       await new Promise(r => setTimeout(r, 800));
       s = await api("/api/reindex");

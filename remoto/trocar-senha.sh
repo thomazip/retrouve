@@ -22,5 +22,6 @@ npm install --silent --no-audit --no-fund
 echo "Atualizando o site para a senha nova valer..."
 npx -y netlify-cli@latest deploy --prod --dir publico --site $NETLIFY_SITE_ID --message "Senha trocada" >/dev/null 2>&1 \
   || { echo "A senha foi salva, mas o site não atualizou. Rode remoto/publicar.sh."; exit 1; }
-npx -y netlify-cli@latest blobs:delete entrada tentativas --force >/dev/null 2>&1 || true   # zera o bloqueio
+# zera o bloqueio geral (os bloqueios por aparelho caem sozinhos: a CHAVE nova muda a marca de cada um)
+for k in todos tentativas; do npx -y netlify-cli@latest blobs:delete entrada $k --force >/dev/null 2>&1 || true; done
 echo "Pronto. Entre com a senha nova em https://retrouve-fotos-7k2q.netlify.app"

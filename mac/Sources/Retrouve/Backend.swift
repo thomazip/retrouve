@@ -97,7 +97,9 @@ final class Backend {
         }
         let p = Process()
         p.executableURL = exe
-        p.arguments = ["serve"]
+        // Fecha sozinho depois de 30 min parado: se o app travar ou for forçado a sair,
+        // o motor não fica ocupando memória para sempre. Volta sozinho no próximo pedido.
+        p.arguments = ["serve", "--fechar-apos", "30"]
         p.currentDirectoryURL = Self.project
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -126,19 +128,33 @@ final class Backend {
 
     // MARK: API
 
+    /// Manda o pedido, confere a resposta e, se o motor tiver fechado por inatividade, religa e tenta de novo.
+    private func pedir(_ r: URLRequest, religar: Bool = true) async throws -> Data {
+        let data: Data, resp: URLResponse
+        do {
+            (data, resp) = try await session.data(for: r)
+        } catch let e as URLError where religar && (e.code == .cannotConnectToHost || e.code == .networkConnectionLost) {
+            try await start()
+            return try await pedir(r, religar: false)
+        }
+        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
+            // sem isto, um erro do motor chegava como "não consegui ler a resposta"
+            var msg = "O motor respondeu \(h.statusCode)."
+            if let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let e = o["erro"] as? String { msg = e }
+            throw NSError(domain: "Retrouve", code: h.statusCode, userInfo: [NSLocalizedDescriptionKey: msg])
+        }
+        return data
+    }
+
     func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {
         var c = URLComponents(url: Self.base.appending(path: path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { c.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) } }
-        let (data, _) = try await session.data(from: c.url!)
-        return try JSONDecoder().decode(T.self, from: data)
+        return try JSONDecoder().decode(T.self, from: try await pedir(URLRequest(url: c.url!)))
     }
 
     @discardableResult
     func post<T: Decodable>(_ path: String) async throws -> T {
-        var r = URLRequest(url: Self.base.appending(path: path))
-        r.httpMethod = "POST"
-        let (data, _) = try await session.data(for: r)
-        return try JSONDecoder().decode(T.self, from: data)
+        return try await post(path, json: [:])
     }
 
     /// POST com corpo JSON (ex.: corrigir as tags de uma foto).
@@ -147,14 +163,13 @@ final class Backend {
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, _) = try await session.data(for: r)
-        return try JSONDecoder().decode(T.self, from: data)
+        return try JSONDecoder().decode(T.self, from: try await pedir(r))
     }
 
     func data(_ path: String) async -> Data? {
         // o caminho pode ter "?max=…" (foto média para a grade com zoom)
         guard let url = URL(string: path, relativeTo: Self.base)?.absoluteURL else { return nil }
-        return try? await session.data(from: url).0
+        return try? await pedir(URLRequest(url: url))
     }
 }
 
