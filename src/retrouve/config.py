@@ -1,5 +1,5 @@
 """Caminhos e ajustes do Retrouve."""
-import unicodedata
+import os, unicodedata
 from pathlib import Path
 
 # Biblioteca: só a pasta Photos (fotos finais de fotografia). Ver nota "Retrouve" no vault.
@@ -16,4 +16,4 @@ THUMBS = DATA / "thumbs"
 MODEL = "google/siglip2-base-patch16-256"
 THUMB_SIZE = 640
 TAG_MIN_CONFIDENCE = 0.35
-PORT = 8790
+PORT = int(os.environ.get("RETROUVE_PORT", 8790))  # outra porta só para testes

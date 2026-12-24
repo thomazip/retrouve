@@ -21,3 +21,6 @@ design/logo-opcoes/fontes/
 # macOS e ferramentas locais
 .DS_Store
 .impeccable/
+
+# dependências do Netlify (instaladas na nuvem)
+node_modules/

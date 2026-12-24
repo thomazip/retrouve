@@ -1,4 +1,5 @@
-"""Servidor local da interface (só em 127.0.0.1). Lê o índice; nunca altera as fotos."""
+"""Servidor local da interface (só em 127.0.0.1). Lê o índice; nunca altera as fotos.
+Para usar de fora (iPhone, outro PC), o Tailscale repassa a porta só para os aparelhos do Thomaz: ver README."""
 import io, json, os, subprocess, threading, time, warnings, logging
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
@@ -11,6 +12,14 @@ from .config import THUMBS, PORT, RAW_EXTENSIONS
 warnings.filterwarnings("ignore")
 logging.getLogger("transformers").setLevel(logging.ERROR)
 UI = Path(__file__).parent / "ui" / "index.html"
+TYPES = {".css": "text/css", ".woff2": "font/woff2", ".ttf": "font/ttf", ".jpg": "image/jpeg", ".png": "image/png",
+         ".json": "application/json; charset=utf-8"}
+MANIFEST = {
+    "name": "Retrouve", "short_name": "Retrouve", "lang": "pt-BR", "start_url": "/", "scope": "/",
+    "display": "standalone", "background_color": "#E9E3D6", "theme_color": "#E9E3D6",
+    "icons": [{"src": "/img/icone-192.png", "sizes": "192x192", "type": "image/png"},
+              {"src": "/img/icone-512.png", "sizes": "512x512", "type": "image/png"}],
+}
 
 
 def full_image(pid: int, max_side: int | None = None) -> tuple[bytes, str] | None:
@@ -67,13 +76,13 @@ class Handler(BaseHTTPRequestHandler):
             if parts[0] == "thumb":
                 f = THUMBS / f"{int(parts[1].split('.')[0])}.jpg"
                 return self.send(f.read_bytes(), "image/jpeg", cache=True) if f.exists() else self.json({}, 404)
-            if parts[0] == "fonts" and len(parts) == 2:
-                f = UI.parent / "fonts" / Path(parts[1]).name
-                css = f.suffix == ".css"
-                return self.send(f.read_bytes(), "text/css" if css else "font/woff2", cache=not css) if f.exists() else self.json({}, 404)
-            if parts[0] == "img" and len(parts) == 2:
-                f = UI.parent / "img" / Path(parts[1]).name
-                return self.send(f.read_bytes(), "image/jpeg", cache=True) if f.is_file() else self.json({}, 404)
+            if u.path == "/manifest.webmanifest":
+                return self.send(json.dumps(MANIFEST).encode(), "application/manifest+json")
+            if parts[0] in ("fonts", "img") and len(parts) == 2:
+                f = UI.parent / parts[0] / Path(parts[1]).name
+                if not f.is_file() or f.suffix not in TYPES:
+                    return self.json({}, 404)
+                return self.send(f.read_bytes(), TYPES[f.suffix], cache=f.suffix not in (".css", ".json"))
             if u.path == "/api/reindex":
                 return self.json(reindex_state)
             if parts[0] in ("full", "api"):
@@ -152,9 +161,14 @@ def start_reindex():
 
 
 def serve(idle_minutes: int | None = None):
+    # Abre a porta antes de carregar o modelo: se já houver um motor nela, sai na hora (sem gastar memória à toa).
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    except OSError:
+        print(f"A porta {PORT} já está em uso (o Retrouve já está ligado).", flush=True)
+        raise SystemExit(1)
     print("Carregando o modelo de busca…", flush=True)
     model.load(); vectors()
-    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     if idle_minutes:
         # Fecha sozinho depois de um tempo sem uso, para não ocupar memória à toa.
         def watchdog():

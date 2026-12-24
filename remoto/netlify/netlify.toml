@@ -1,0 +1,10 @@
+# Site estático do Retrouve (gerado por "retrouve exportar"). Nada é construído no Netlify.
+[build]
+  publish = "publico"
+  edge_functions = "netlify/edge-functions"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"

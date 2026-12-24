@@ -104,10 +104,14 @@ def meta():
                               "group by folder order by folder").fetchall()
         years = con.execute("select substr(taken_at,1,4) y, count(*) n from photos where dup_of is null "
                             "group by y order by y desc").fetchall()
+        by_folder = {}   # anos de cada álbum: a interface só oferece os que têm fotos
+        for f, y in con.execute("select distinct folder, substr(taken_at,1,4) y from photos where dup_of is null "
+                                "and taken_at is not null order by y desc"):
+            by_folder.setdefault(f, []).append(y)
         total = con.execute("select count(*) from photos where dup_of is null").fetchone()[0]
         dups = con.execute("select count(*) from photos where dup_of is not null").fetchone()[0]
         return {"total": total, "duplicates": dups,
-                "folders": [dict(r) for r in folders], "years": [dict(r) for r in years]}
+                "folders": [dict(r, years=by_folder.get(r["folder"], [])) for r in folders], "years": [dict(r) for r in years]}
 
 
 def set_tags(pid: int, tags: list[str]) -> list[str]:
