@@ -640,7 +640,7 @@ extension VerticalAlignment {
     static let logoLine = VerticalAlignment(LogoLine.self)
 }
 
-/// Grade em linhas justificadas: cada foto mantém o sentido (horizontal deitada, vertical em pé, 4:5)
+/// Grade em linhas justificadas: cada foto no próprio formato (a 2:3 da câmera fica 2:3)
 /// e cada linha estica um pouco para fechar a largura.
 struct JustifiedRows {
     struct Cell { let photo: Photo; let index: Int; let width: CGFloat }
@@ -648,9 +648,10 @@ struct JustifiedRows {
 
     static func shape(_ p: Photo) -> CGFloat {
         let r = p.ratio
-        if r < 0.97 { return 0.8 }          // verticais: todas 4:5
-        if r <= 1.03 { return 1 }           // quadradas
-        return min(r, 2.2)                  // horizontais no próprio formato (panorâmicas limitadas)
+        if r >= 0.97 && r <= 1.03 { return 1 }   // quadradas
+        // Própria proporção. Antes toda vertical virava 4:5 e a 2:3 da câmera perdia 17% de altura.
+        // Os limites seguram só a panorâmica muito comprida, deitada ou em pé, que esticaria a linha.
+        return min(max(r, 0.45), 2.2)
     }
 
     static func make(_ items: [Photo], width: CGFloat, target: CGFloat, gap: CGFloat) -> [Row] {

@@ -158,7 +158,7 @@
   .status .cena { margin-top: 10px; font: 500 14px var(--sans); color: var(--ink-2); }
   .status .cena button { margin-left: 10px; text-decoration: underline; text-underline-offset: 4px; }
   .status .cena small { display: block; margin-top: 4px; font-size: 12px; color: var(--faint); }
-  /* grade justificada: horizontais deitadas no próprio formato, verticais em 4:5 */
+  /* grade justificada: cada foto no próprio formato, deitada ou em pé */
   .grid { padding-bottom: calc(120px + var(--bottom)); }
   .row { display: flex; gap: var(--gap); margin-bottom: var(--gap); }
   figure { margin: 0; flex: none; overflow: hidden; border-radius: 3px; cursor: zoom-in; background: var(--paper-2); opacity: 0; animation: rise .9s var(--ease) forwards; }
@@ -481,8 +481,10 @@ async function more() {
   if (!state.done && $("#sentinel").getBoundingClientRect().top < innerHeight + 800) more();
 }
 
-/* linhas justificadas, como no app: verticais 4:5, quadradas 1:1, horizontais no próprio formato (panorâmicas até 2,2) */
-const shape = it => { const r = it.width && it.height ? it.width / it.height : 1.5; return r < .97 ? .8 : r <= 1.03 ? 1 : Math.min(r, 2.2); };
+/* linhas justificadas, como no app: cada foto no próprio formato, só as quadradas viram 1:1
+   e as muito compridas (panorâmicas deitadas ou em pé) entram no limite, para não esticar a linha.
+   Antes toda vertical virava 4:5, e as 2:3 da câmera perdiam 17% de altura no corte. */
+const shape = it => { const r = it.width && it.height ? it.width / it.height : 1.5; return r <= 1.03 && r >= .97 ? 1 : Math.min(Math.max(r, .45), 2.2); };
 const metrics = () => {
   const grid = $("#grid"), w = grid.clientWidth;
   const target = Math.min(Math.max(innerWidth * .2, innerWidth < 900 ? 130 : 170), 380);
