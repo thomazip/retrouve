@@ -6,7 +6,7 @@ App pessoal para **ver e buscar** as minhas fotos de fotografia em segundos, com
 
 ## O que ele faz (fase 1)
 
-- **Lê** `~/Pictures/Photos` (sem `00 - Temporário`). As fotos originais nunca são movidas, alteradas ou apagadas.
+- **Lê** `~/Pictures/Photos`. As fotos originais nunca são movidas, alteradas ou apagadas.
 - Para cada foto, guarda num índice local:
   - data, câmera, lente, ISO, abertura, velocidade, focal e GPS (via **exiftool**);
   - uma miniatura de 640 px;
