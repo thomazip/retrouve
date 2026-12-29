@@ -264,6 +264,7 @@ struct PhotoCell: View {
                             .transition(.identity)   // volta opaca, sem rastro
                     }
                 }
+                .overlay(alignment: .bottomTrailing) { if !hidden { VideoBadge(photo: photo) } }
                 .clipShape(.rect(cornerRadius: 4 * z))
                 .shadow(color: .black.opacity(hover ? 0.16 : 0.07), radius: (hover ? 18 : 6) * z, y: (hover ? 10 : 3) * z)
             HStack {
@@ -279,7 +280,7 @@ struct PhotoCell: View {
         .onHover { h in withAnimation(Theme.expo(h ? 0.9 : 0.6)) { hover = h } }
         .onTapGesture(perform: action)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Foto de \(fullDate(photo.taken_at)), \(cleanFolder(photo.folder))")
+        .accessibilityLabel("\(photo.isVideo ? "Vídeo" : "Foto") de \(fullDate(photo.taken_at)), \(cleanFolder(photo.folder))")
     }
 }
 

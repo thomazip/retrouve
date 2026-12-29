@@ -8,10 +8,10 @@ from . import db, model
 
 con = db.connect()
 lock = threading.RLock()  # SQLite e o modelo (MPS) são usados por uma thread de cada vez
-_cache = {"n": -1, "ids": np.zeros(0, int), "V": np.zeros((0, 768), np.float32)}
+_cache = {"n": -1, "f_ids": np.zeros(0, int), "F": np.zeros((0, 768), np.float32), "ids": np.zeros(0, int), "V": np.zeros((0, 768), np.float32)}
 
 FIELDS = ("id, folder, filename, width, height, taken_at, camera, lens, iso, fnumber, "
-          "exposure, focal, lat, lon, faces, path")
+          "exposure, focal, lat, lon, faces, duration, path")
 
 
 def vectors():
@@ -21,6 +21,11 @@ def vectors():
             rows = con.execute("select photo_id, vec from embeddings").fetchall()
             _cache["ids"] = np.array([r[0] for r in rows], int)
             _cache["V"] = (np.stack([np.frombuffer(r[1], np.float16) for r in rows]).astype(np.float32)
+                           if rows else np.zeros((0, 768), np.float32))
+            # momentos dos vídeos
+            rows = con.execute("select photo_id, vec from frames").fetchall()
+            _cache["f_ids"] = np.array([r[0] for r in rows], int)
+            _cache["F"] = (np.stack([np.frombuffer(r[1], np.float16) for r in rows]).astype(np.float32)
                            if rows else np.zeros((0, 768), np.float32))
             _cache["n"] = n
         return _cache["ids"], _cache["V"]
@@ -72,7 +77,14 @@ def search(q, folder=None, year=None, offset=0, limit=120, keep_path=False):
         ids, V = ids[mask], V[mask]
         if not len(ids):
             return {"total": 0, "items": []}
-        s = V @ model.embed_text([q])[0]
+        t = model.embed_text([q])[0]
+        s = V @ t
+        # vídeo: vale o momento que mais combina com a busca
+        pos = {int(i): k for k, i in enumerate(ids)}
+        for i, v in zip(_cache["f_ids"], _cache["F"] @ t):
+            k = pos.get(int(i))
+            if k is not None and v > s[k]:
+                s[k] = v
         order = np.argsort(-s)
         keep = order[s[order] >= max(s[order[0]] * 0.62, 0.02)][:300]
         page = keep[offset:offset + limit]

@@ -426,6 +426,7 @@ struct StripThumb: View {
                         .transition(.identity)
                 }
             }
+            .overlay(alignment: .bottomTrailing) { if !hidden { VideoBadge(photo: photo) } }
             .clipShape(.rect(cornerRadius: 3 * z))
             .shadow(color: .black.opacity(hover ? 0.2 : 0.08), radius: (hover ? 14 : 4) * z, y: (hover ? 8 : 2) * z)
             .onHover { h in withAnimation(Theme.expo(h ? 0.9 : 0.6)) { hover = h } }

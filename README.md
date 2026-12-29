@@ -14,6 +14,7 @@ App pessoal para **ver e buscar** as minhas fotos de fotografia em segundos, com
   - um embedding **SigLIP 2** (`google/siglip2-base-patch16-256`), que permite buscar por texto em português;
   - um hash do arquivo, para marcar cópias idênticas.
 - RAW (`.ARW`, `.CR3`) é lido pela prévia JPEG embutida no próprio arquivo.
+- **Vídeos** (`.mp4`, `.mov`, `.m4v`, `.avi`, `.mkv`, `.mts`, `.m2ts`, `.3gp`), via **ffmpeg**: lê de 3 a 16 momentos de cada um, então a busca acha o vídeo por qualquer cena dele. A capa é o momento mais representativo. Formatos que o Mac não toca direto (AVI, MKV…) ganham uma cópia em MP4 na pasta do índice; o original não muda.
 - A interface mostra a grade de fotos, filtra por pasta e ano, abre a foto com os detalhes e acha **fotos parecidas**.
 
 ## Como usar
@@ -43,6 +44,7 @@ Ferramentas: `buscar_fotos`, `fotos_parecidas`, `detalhes_da_foto`, `resumo_da_b
 - Vão para a nuvem: miniaturas (640 px) e versões para ver (1800 px, **sem EXIF e sem GPS**), tags em português, pastas, datas e os vetores das fotos. Os originais ficam só no Mac.
 - **Senha** na entrada (função `remoto/netlify/senha.ts`); a senha fica na variável `SENHA` do projeto no Netlify. Trocar lá + publicar de novo desconecta todos os aparelhos.
 - Busca: por palavras (tags, pasta, câmera) instantânea; **busca pela cena** baixa o mesmo SigLIP 2 em versão int8 (~285 MB) no navegador, uma vez, e guarda. Nos testes, das 10 primeiras fotos, 8 a 10 são as mesmas do Mac.
+- **Vídeos não vão para o site**, só fotos (pesam demais para a nuvem gratuita).
 - No site não há Atualizar, lápis das tags nem Finder: corrija no Mac e publique de novo.
 
 ### Usar de longe pela rede do Mac (alternativa)
@@ -63,6 +65,7 @@ A indexação salva a cada lote de 16 fotos: dá para interromper (Ctrl+C) e rod
 `~/Library/Application Support/Retrouve/`
 - `retrouve.db`: o índice (SQLite)
 - `thumbs/`: as miniaturas
+- `videos/`: capa grande de cada vídeo e cópias em MP4
 
 Apagar essa pasta só apaga o índice; as fotos continuam intactas. O modelo SigLIP 2 fica no cache do Hugging Face (`~/.cache/huggingface`).
 
@@ -72,6 +75,7 @@ Apagar essa pasta só apaga o índice; as fotos continuam intactas. O modelo Sig
 |---|---|
 | `src/retrouve/config.py` | caminhos, pastas excluídas, modelo, porta |
 | `src/retrouve/indexer.py` | varre a biblioteca, lê EXIF, gera miniatura, tags e embedding |
+| `src/retrouve/video.py` | vídeos: dados, momentos, capa e cópia em MP4 (ffmpeg) |
 | `src/retrouve/vision.py` | Apple Vision (tags e rostos) |
 | `src/retrouve/model.py` | SigLIP 2 (imagem e texto) |
 | `src/retrouve/busca.py` | busca no índice (usada pela interface e pelo MCP) |
@@ -85,7 +89,6 @@ Apagar essa pasta só apaga o índice; as fotos continuam intactas. O modelo Sig
 ## Próximas fases
 
 - Rostos com nome (agrupar e nomear pessoas)
-- Vídeos (frames adaptativos, colagem e análise)
 - Local inferido (fotos sem GPS herdam o local de fotos do celular no mesmo dia)
 - Coleção **"Pessoal"** separada, com o Fotos da Apple (desligada por padrão, sem prints)
 - Arquivo e backup 3-2-1 com HD externo

@@ -163,6 +163,9 @@
   .row { display: flex; gap: var(--gap); margin-bottom: var(--gap); }
   figure { margin: 0; flex: none; overflow: hidden; border-radius: 3px; cursor: zoom-in; background: var(--paper-2); opacity: 0; animation: rise .9s var(--ease) forwards; }
   figure img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .9s var(--ease), filter .6s; filter: saturate(.94); }
+  /* selo dos vídeos: duração no canto */
+  figure, .strip button { position: relative; }
+  .dur { position: absolute; right: 7px; bottom: 7px; padding: 4px 7px; border-radius: 99px; background: rgba(0,0,0,.42); color: #fff; font: 600 11px/1 var(--sans); font-variant-numeric: tabular-nums; pointer-events: none; }
   @media (hover: hover) { figure:hover img { transform: scale(1.045); filter: none; } }
   @keyframes rise { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
   .empty { width: 100%; text-align: center; padding: 70px 0; font: 500 22px var(--sans); color: var(--ink-2); }
@@ -174,8 +177,9 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .18 0 0 0 0 .12 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
   .viewer.on { display: block; }
   .stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: calc(64px + var(--top)) 110px 150px; }
-  .stage img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px;
+  .stage img, .stage video { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px;
     box-shadow: 0 2px 4px rgba(30,40,60,.1), 0 30px 70px -24px rgba(30,40,60,.4); transition: transform .35s var(--ease), opacity .3s; }
+  .stage video { background: #000; } .stage [hidden] { display: none; }
   .close { position: absolute; top: calc(24px + var(--top)); right: 32px; z-index: 2; padding: 6px 0; }
   .close:hover { color: var(--ink); }
   .nav { position: absolute; top: 50%; margin-top: -40px; width: 64px; height: 64px; display: grid; place-items: center; color: var(--ink-2); transition: color .3s, transform .5s var(--ease); z-index: 2; }
@@ -217,7 +221,7 @@
     .folders sup { vertical-align: 1.2em; }
     .status { margin: 36px 0 22px; font-size: 16px; }
     .stage { padding: calc(56px + var(--top)) 0 calc(190px + var(--bottom)); }
-    .stage img { border-radius: 0; }
+    .stage img, .stage video { border-radius: 0; }
     .nav { display: none; }
     .close { right: 20px; }
     .plate { width: calc(100% - 24px); bottom: calc(12px + var(--bottom)); grid-template-columns: 1fr; padding: 14px 18px; opacity: 1; transform: translate(-50%, 0); }
@@ -278,7 +282,7 @@
 <div class="viewer" id="viewer" role="dialog" aria-modal="true">
   <button class="close caps" id="close">fechar</button>
   <button class="nav prev" id="prev" aria-label="Anterior"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="1"><path d="M30 17H5M13 9l-8 8 8 8"/></svg></button>
-  <div class="stage" id="stage"><img id="full" alt=""></div>
+  <div class="stage" id="stage"><img id="full" alt=""><video id="video" controls playsinline preload="metadata" hidden></video></div>
   <button class="nav next" id="next" aria-label="Próxima"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="1"><path d="M4 17h25M21 9l8 8-8 8"/></svg></button>
   <div class="plate" id="plate"></div>
 </div>
@@ -298,6 +302,8 @@ const fmtDay = iso => { const d = toDate(iso); return d ? `${d.getDate()} de ${M
 const fmtDM = iso => { const d = toDate(iso); return d ? `${d.getDate()} de ${MONTHS[d.getMonth()]}` : ""; };
 const fmtTime = iso => { const d = toDate(iso); return d && iso.length > 10 ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""; };
 const fmtExp = e => !e ? null : e >= 1 ? `${e} s` : `1/${Math.round(1 / e)}`;
+const fmtDur = s => { s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const selo = it => it.duration ? `<span class="dur">▶&#xFE0E; ${fmtDur(it.duration)}</span>` : "";
 const n = x => x.toLocaleString("pt-BR");
 const clean = f => (f || "Photos").replace(/^\d+\s*-\s*/, "") || "Sem pasta";
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -414,7 +420,7 @@ async function rediscover() {
   items.slice(0, 14).forEach((it, i) => {
     const b = document.createElement("button");
     b.setAttribute("aria-label", "Abrir a foto");
-    b.innerHTML = `<img loading="lazy" src="/thumb/${it.id}.jpg" alt="">`;
+    b.innerHTML = `<img loading="lazy" src="/thumb/${it.id}.jpg" alt="">${selo(it)}`;
     b.onclick = () => openViewer(items, i, b.firstChild);
     strip.append(b);
   });
@@ -512,7 +518,7 @@ function layout(from) {
       const f = document.createElement("figure");
       f.style.width = `${Math.floor(r * h)}px`;
       if (i >= from) f.style.animationDelay = `${Math.min(k++, 24) * 30}ms`; else f.style.animation = "none", f.style.opacity = 1;
-      f.innerHTML = `<img loading="lazy" decoding="async" src="/thumb/${it.id}.jpg" alt="">`;
+      f.innerHTML = `<img loading="lazy" decoding="async" src="/thumb/${it.id}.jpg" alt="">${selo(it)}`;
       f.title = clean(it.folder);
       f.onclick = () => openViewer(state.items, i, f.firstElementChild);
       row.append(f);
@@ -564,6 +570,7 @@ function openViewer(list, i, fromImg) {
   const it = list[i];
   if (!it) return;
   state.list = list; state.open = i;
+  pararVideo();
   const img = $("#full");
   const show = () => {
     if (fromImg) fromImg.style.viewTransitionName = "";
@@ -575,17 +582,31 @@ function openViewer(list, i, fromImg) {
   if (fromImg && !$("#viewer").classList.contains("on")) { fromImg.style.viewTransitionName = "photo"; vt(show); } else show();
   const token = it.id; state.token = token;
   const full = new Image();
-  full.onload = () => { if (state.token === token) img.src = full.src; };
+  full.onload = () => {
+    if (state.token !== token) return;
+    img.src = full.src;
+    if (!it.duration) return;
+    const v = $("#video");
+    v.poster = full.src; v.src = `/video/${it.id}.mp4`;
+    img.hidden = true; v.hidden = false;
+    v.play().catch(() => {});   // o navegador pode exigir um toque para começar
+  };
   full.src = fullSrc(it.id);
   if (!history.state || !history.state.foto) history.pushState({ foto: it.id }, "");
   wake();
   fillPlate(it, token);
 }
 
+function pararVideo() {
+  const v = $("#video");
+  if (!v.hidden) { v.pause(); v.removeAttribute("src"); v.load(); v.hidden = true; }
+  $("#full").hidden = false;
+}
+
 async function fillPlate(it, token) {
   const d = await api(`/api/photo/${it.id}`);
   if (state.token !== token) return;
-  const tech = [d.camera, d.lens, d.focal && `${Math.round(d.focal)} mm`, d.fnumber && `f/${d.fnumber}`, fmtExp(d.exposure), d.iso && `ISO ${d.iso}`].filter(Boolean).join("  ·  ");
+  const tech = [d.duration && `Vídeo de ${fmtDur(d.duration)}`, d.camera, d.lens, d.focal && `${Math.round(d.focal)} mm`, d.fnumber && `f/${d.fnumber}`, fmtExp(d.exposure), d.iso && `ISO ${d.iso}`].filter(Boolean).join("  ·  ");
   const time = fmtTime(d.taken_at);
   const plate = $("#plate"); plate.classList.remove("editing");
   plate.innerHTML = `
@@ -595,7 +616,7 @@ async function fillPlate(it, token) {
     <div class="acts caps">
       <button id="sim">Parecidas</button>
       ${LOCAL ? `<button id="reveal">Mostrar no Finder</button>` : ""}
-      <a href="/full/${d.id}${ESTATICO ? ".jpg" : ""}" download="${esc(d.filename.replace(/\.[^.]+$/, ""))}.jpg">Baixar</a>
+      ${d.duration ? `<a href="/video/${d.id}?original=1" download="${esc(d.filename)}">` : `<a href="/full/${d.id}${ESTATICO ? ".jpg" : ""}" download="${esc(d.filename.replace(/\.[^.]+$/, ""))}.jpg">`}Baixar</a>
     </div>`;
   drawTags(d);
   if (LOCAL) $("#reveal").onclick = () => fetch(`/api/reveal/${d.id}`, POST);
@@ -627,6 +648,7 @@ function drawTags(d) {
 
 function closeViewer(fromHistory) {
   if (state.open < 0) return;
+  pararVideo();
   $("#viewer").classList.remove("on", "reveal");
   document.body.style.overflow = "";
   state.open = -1; state.token = null; $("#full").src = ""; $("#full").style.viewTransitionName = ""; $("#full").style.transform = "";
@@ -638,10 +660,11 @@ addEventListener("popstate", () => closeViewer(true));
 
 /* toque: arrastar para os lados troca de foto; para baixo, fecha; tocar mostra a placa */
 (() => {
-  const stage = $("#stage"), img = $("#full");
+  const stage = $("#stage"), img = $("#full"), video = $("#video");
   let x0, y0, t0, multi = false;
   stage.addEventListener("touchstart", e => {
-    multi = e.touches.length > 1;
+    // na faixa de baixo do vídeo o dedo é da barra de tempo, não da troca de foto
+    multi = e.touches.length > 1 || (e.target === video && e.touches[0].clientY > video.getBoundingClientRect().bottom - 70);
     if (multi) return;
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
   }, { passive: true });
@@ -738,7 +761,7 @@ async function refreshIndex() {
     while (s.fase === "procurando" || s.fase === "indexando") {
       await new Promise(r => setTimeout(r, 800));
       s = await api("/api/reindex");
-      if (s.fase === "indexando" && s.total) toast(`Lendo fotos novas: ${n(s.feitas)} de ${n(s.total)}`);
+      if (s.fase === "indexando" && s.total) toast(`Lendo arquivos novos: ${n(s.feitas)} de ${n(s.total)}`);
     }
   } catch (e) { s = { fase: "erro", erro: "o Retrouve parou de responder" }; }
   b.classList.remove("busy");
@@ -783,6 +806,8 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") closeViewer();
   if (e.key === "ArrowLeft") step(-1);
   if (e.key === "ArrowRight") step(1);
+  const v = $("#video");
+  if (e.key === " " && !v.hidden && e.target !== v && !e.target.closest("input, button, a")) { e.preventDefault(); v.paused ? v.play() : v.pause(); }
 });
 new IntersectionObserver(es => { if (es[0].isIntersecting) more(); }, { rootMargin: "800px" }).observe($("#sentinel"));
 

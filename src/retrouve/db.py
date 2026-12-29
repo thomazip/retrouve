@@ -1,5 +1,5 @@
 import sqlite3
-from .config import DATA, DB_PATH, THUMBS
+from .config import DATA, DB_PATH, THUMBS, VIDEOS
 
 SCHEMA = """
 create table if not exists photos (
@@ -13,6 +13,7 @@ create table if not exists photos (
   lat real, lon real,
   faces integer,
   dup_of integer,
+  duration real,   -- segundos; vazio = foto
   indexed_at text
 );
 create table if not exists tags (
@@ -26,6 +27,11 @@ create table if not exists tags_edited (
 create table if not exists embeddings (
   photo_id integer primary key, vec blob not null
 );
+-- momentos de cada vídeo: a busca acha o vídeo por qualquer um deles
+create table if not exists frames (
+  photo_id integer not null, t real not null, vec blob not null,
+  primary key (photo_id, t)
+);
 create index if not exists idx_photos_sha1 on photos(sha1);
 create index if not exists idx_photos_taken on photos(taken_at);
 create index if not exists idx_tags_label on tags(label);
@@ -34,8 +40,12 @@ create index if not exists idx_tags_label on tags(label);
 def connect() -> sqlite3.Connection:
     DATA.mkdir(parents=True, exist_ok=True)
     THUMBS.mkdir(parents=True, exist_ok=True)
+    VIDEOS.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB_PATH, check_same_thread=False)
     con.row_factory = sqlite3.Row
     con.execute("pragma journal_mode=wal")
     con.executescript(SCHEMA)
+    if "duration" not in {r[1] for r in con.execute("pragma table_info(photos)")}:   # índice de antes dos vídeos
+        con.execute("alter table photos add column duration real")
+        con.commit()
     return con

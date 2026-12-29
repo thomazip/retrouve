@@ -16,7 +16,7 @@ warnings.filterwarnings("ignore")
 logging.getLogger("transformers").setLevel(logging.ERROR)
 
 mcp = MCPServer("retrouve", instructions=(
-    "Busca nas fotos de fotografia do Thomaz (pasta ~/Pictures/Photos: basquete, futebol, igreja, "
+    "Busca nas fotos e vídeos de fotografia do Thomaz (pasta ~/Pictures/Photos: basquete, futebol, igreja, "
     "retratos, street). A busca é semântica: descreva a cena em português, com o que aparece na foto "
     "(ex.: 'goleiro defendendo', 'pastor pregando com microfone'), não jargão. Para mostrar as fotos "
     "ao Thomaz, use abrir_no_retrouve; as ferramentas não devolvem imagens."))
@@ -29,9 +29,16 @@ def _fmt_exp(e):
     return f"{e} s" if e >= 1 else f"1/{round(1 / e)} s"
 
 
+def _dur(s) -> str:
+    s = round(s)
+    return f"{s // 60}:{s % 60:02d}"
+
+
 def _line(it: dict) -> str:
     when = datetime.fromisoformat(it["taken_at"]).strftime("%d/%m/%Y %H:%M") if it.get("taken_at") else "sem data"
     bits = [f"#{it['id']}", when, f"{it['folder']}/{it['filename']}"]
+    if it.get("duration"):
+        bits.append(f"vídeo de {_dur(it['duration'])}")
     if it.get("camera"):
         bits.append(it["camera"])
     if it.get("score") is not None:
@@ -42,7 +49,7 @@ def _line(it: dict) -> str:
 
 @mcp.tool()
 def buscar_fotos(descricao: str, pasta: str | None = None, ano: int | None = None, limite: int = 10) -> str:
-    """Busca fotos pela descrição da cena (texto livre em português).
+    """Busca fotos e vídeos pela descrição da cena (texto livre em português).
 
     descricao: o que aparece na foto, ex. 'jogador enterrando a bola na cesta'.
     pasta: opcional, ex. 'basquete', 'futebol', 'igreja', 'retratos', 'street', 'destaques'.

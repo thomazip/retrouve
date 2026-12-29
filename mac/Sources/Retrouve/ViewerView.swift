@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import AVKit
 
 /// Foto aberta: grande, sem ocupar a tela toda. A placa de dados aparece só com o mouse na faixa de baixo;
 /// zoom e movimento como no Pré-Visualização (pinça no ponto do cursor, dois dedos movem a foto ampliada).
@@ -22,6 +23,7 @@ struct ViewerView: View {
     @State private var monitor: Any?
     @State private var copied = false
     @State private var editingTags = false
+    @State private var player: AVPlayer?      // só quando o item aberto é um vídeo
     @FocusState private var focused: Bool
 
     private var photo: Photo { state.current }
@@ -50,7 +52,11 @@ struct ViewerView: View {
         .onKeyPress(.escape) { store.closeViewer(); return .handled }
         .onKeyPress(.leftArrow) { go(-1); return .handled }
         .onKeyPress(.rightArrow) { go(1); return .handled }
-        .onKeyPress(.space) { store.closeViewer(); return .handled }
+        .onKeyPress(.space) {
+            // no vídeo, espaço toca e pausa; na foto, fecha
+            if let player { player.rate == 0 ? player.play() : player.pause() } else { store.closeViewer() }
+            return .handled
+        }
         .onContinuousHover { phase in
             guard case .active(let p) = phase else { return }
             cursor = p
@@ -65,10 +71,21 @@ struct ViewerView: View {
         .onDisappear {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
+            stopVideo()
         }
         .task(id: photo.id) {
             detail = nil
+            stopVideo()
             resetZoom(animated: false)
+            let id = photo.id
+            if photo.isVideo {
+                // a capa voa para o lugar primeiro; o player entra por cima quando ela para
+                try? await Task.sleep(for: .milliseconds(650))
+                guard !Task.isCancelled, photo.id == id else { return }
+                let p = AVPlayer(url: Backend.base.appending(path: "video/\(id).mp4"))
+                withAnimation(Theme.expo(0.4)) { player = p }
+                p.play()
+            }
             detail = try? await Backend.shared.get("api/photo/\(photo.id)")
         }
     }
@@ -78,6 +95,7 @@ struct ViewerView: View {
     private var image: some View {
         RemoteImage(path: "full/\(photo.id)", placeholder: "thumb/\(photo.id).jpg", contentMode: .fit)
             .aspectRatio(photo.ratio, contentMode: .fit)
+            .overlay { if photo.isVideo, let player { PlayerView(player: player).transition(.opacity) } }
             // só a foto clicada volta voando para o lugar; as outras deslizam ao trocar
             .matchedGeometryEffect(id: photo.id == state.openedId ? "\(state.origin)-\(photo.id)" : "step-\(photo.id)", in: ns)
             .shadow(color: .black.opacity(0.3), radius: 40, y: 26)
@@ -88,6 +106,7 @@ struct ViewerView: View {
             .gesture(
                 MagnifyGesture()
                     .onChanged { v in
+                        guard !photo.isVideo else { return }
                         // amplia em volta do ponto onde está o cursor (o ponto embaixo dos dedos fica parado)
                         let z = max(1, min(8, zoomBase * v.magnification))
                         let a = anchor
@@ -97,6 +116,7 @@ struct ViewerView: View {
                                               height: a.height - (a.height - panBase.height) * k), z)
                     }
                     .onEnded { _ in
+                        guard !photo.isVideo else { return }
                         zoomBase = zoom
                         panBase = pan
                         if zoom < 1.05 { resetZoom(animated: true) }
@@ -111,6 +131,7 @@ struct ViewerView: View {
                     .onEnded { _ in panBase = pan }
             )
             .onTapGesture(count: 2) {
+                guard !photo.isVideo else { return }
                 withAnimation(Theme.expo(0.7)) {
                     if zoom > 1 {
                         zoom = 1; zoomBase = 1; pan = .zero; panBase = .zero
@@ -149,6 +170,11 @@ struct ViewerView: View {
     private func resetZoom(animated: Bool) {
         let apply = { zoom = 1; zoomBase = 1; pan = .zero; panBase = .zero }
         if animated { withAnimation(Theme.spring, apply) } else { apply() }
+    }
+
+    private func stopVideo() {
+        player?.pause()
+        player = nil
     }
 
     private func go(_ d: Int) {
@@ -228,7 +254,7 @@ struct ViewerView: View {
                 HStack(spacing: 10) {
                     PlateButton(title: "Parecidas", symbol: "square.grid.2x2") { if let d = detail { store.showSimilar(d) } }
                     PlateButton(title: "Mostrar no Finder", symbol: "folder") { store.reveal(photo.id) }
-                    PlateButton(title: copied ? "Copiada" : "Copiar", symbol: copied ? "checkmark" : "doc.on.doc") { copy() }
+                    if !photo.isVideo { PlateButton(title: copied ? "Copiada" : "Copiar", symbol: copied ? "checkmark" : "doc.on.doc") { copy() } }
                 }
             }
             .padding(.horizontal, 26)
@@ -246,6 +272,7 @@ struct ViewerView: View {
     private var techLine: String {
         guard let d = detail else { return " " }
         let parts: [String?] = [
+            d.duration.map { "Vídeo de \(durationText($0))" },
             d.camera, d.lens,
             d.focal.map { "\(Int($0.rounded())) mm" },
             d.fnumber.map { "f/\($0.formatted())" },

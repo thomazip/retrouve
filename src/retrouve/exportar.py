@@ -8,6 +8,7 @@ Gera em ~/Library/Application Support/Retrouve/site/:
   publico/full/<id>.jpg   versão para ver de 1800 px (sem EXIF)
   netlify/edge-functions/senha.ts e netlify.toml   a senha de entrada
 
+Vídeos não vão para o site (pesados demais para a nuvem gratuita): ficam só no Mac.
 Os originais nunca são tocados. Só fotos novas ou alteradas são convertidas de novo.
 """
 import json, shutil, sqlite3
@@ -33,7 +34,8 @@ def exportar(progress=print):
     for d in (PUB / "thumb", PUB / "full", PUB / "fonts", PUB / "img"):
         d.mkdir(parents=True, exist_ok=True)
 
-    photos = [dict(r) for r in con.execute(f"select {FIELDS} from photos where dup_of is null order by taken_at desc")]
+    photos = [dict(r) for r in con.execute(f"select {FIELDS} from photos "
+                                             "where dup_of is null and duration is null order by taken_at desc")]
     tags = {}
     for r in con.execute("select photo_id, label from tags order by photo_id, conf desc"):
         tags.setdefault(r[0], []).append(pt(r[1]))

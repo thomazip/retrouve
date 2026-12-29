@@ -1,11 +1,11 @@
 """Servidor local da interface (só em 127.0.0.1). Lê o índice; nunca altera as fotos.
 Para usar de fora (iPhone, outro PC), o Tailscale repassa a porta só para os aparelhos do Thomaz: ver README."""
-import io, json, os, subprocess, threading, time, warnings, logging
+import io, json, os, re, subprocess, threading, time, warnings, logging
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
-from . import model
+from . import model, video
 from .busca import vectors, lock, search, similar, meta, detail, path_of, rediscover, invalidate, set_tags
 from .config import THUMBS, PORT, RAW_EXTENSIONS
 
@@ -29,6 +29,9 @@ def full_image(pid: int, max_side: int | None = None) -> tuple[bytes, str] | Non
     if not path:
         return None
     p = Path(path)
+    if video.is_video(p):   # vídeo: a capa
+        f = video.poster_path(pid)
+        return (f.read_bytes(), "image/jpeg") if f.exists() else None
     ext = p.suffix.lower()
     if ext in (".jpg", ".jpeg", ".png") and not max_side:
         return p.read_bytes(), "image/png" if ext == ".png" else "image/jpeg"
@@ -95,6 +98,45 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_video(self, pid: int, original: bool):
+        """Entrega o vídeo em pedaços (Range), como o player pede para tocar e pular. Fora da trava da busca."""
+        path = path_of(pid)
+        if not path or not video.is_video(path):
+            return self.json({"erro": "não encontrado"}, 404)
+        copy = video.copy_path(pid)
+        f = copy if copy.exists() and not original else Path(path)
+        size = f.stat().st_size
+        a, b, code = 0, size - 1, 200
+        m = re.fullmatch(r"bytes=(\d*)-(\d*)", (self.headers.get("Range") or "").strip())
+        if m and (m[1] or m[2]):
+            if m[1]:
+                a, b = int(m[1]), min(int(m[2]) if m[2] else b, b)
+            else:
+                a = max(0, size - int(m[2]))   # só o final do arquivo
+            code = 206
+        with open(f, "rb") as src:
+            self.close_connection = True
+            if code == 206 and (a >= size or a > b):
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+            self.send_response(code)
+            self.send_header("Content-Type", video.TYPES.get(f.suffix.lower(), "application/octet-stream"))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(b - a + 1))
+            if code == 206:
+                self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+            self.end_headers()
+            src.seek(a)
+            left = b - a + 1
+            try:
+                while left > 0 and (chunk := src.read(min(1 << 18, left))):
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass   # o player fechou ou pulou para outro ponto
+
     def json(self, obj, code=200):
         self.send(json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8", code)
 
@@ -121,6 +163,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(f.read_bytes(), TYPES[f.suffix], cache=f.suffix not in (".css", ".json"))
             if u.path == "/api/reindex":
                 return self.json(reindex_state)
+            if parts[0] == "video" and len(parts) == 2:
+                return self.send_video(int(parts[1].split(".")[0]), "original" in q)
             if parts[0] in ("full", "api"):
                 with lock:
                     return self.route(u, q, parts)

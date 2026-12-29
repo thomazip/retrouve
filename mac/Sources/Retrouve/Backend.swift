@@ -11,7 +11,9 @@ struct Photo: Codable, Identifiable, Hashable {
     let height: Double?
     let taken_at: String?
     let score: Double?
+    var duration: Double? = nil   // segundos; vazio = foto
 
+    var isVideo: Bool { duration != nil }
     var ratio: Double { (width ?? 3) / max(height ?? 2, 1) }
 }
 
@@ -29,10 +31,11 @@ struct Detail: Codable {
     let exposure: Double?
     let focal: Double?
     let size: Double?
+    let duration: Double?
     let tags: [String]
     let copies: [String]
 
-    var photo: Photo { Photo(id: id, folder: folder, filename: filename, width: width, height: height, taken_at: taken_at, score: nil) }
+    var photo: Photo { Photo(id: id, folder: folder, filename: filename, width: width, height: height, taken_at: taken_at, score: nil, duration: duration) }
 }
 
 struct Page: Codable { let total: Int; let items: [Photo] }
@@ -70,7 +73,8 @@ struct ReindexState: Codable {
 @MainActor
 final class Backend {
     static let shared = Backend()
-    static let base = URL(string: "http://127.0.0.1:8790")!
+    /// RETROUVE_PORT: outra porta só para testes, como no motor.
+    static let base = URL(string: "http://127.0.0.1:\(ProcessInfo.processInfo.environment["RETROUVE_PORT"] ?? "8790")")!
     static let project = URL(fileURLWithPath: NSHomeDirectory()).appending(path: "Projetos/retrouve")
 
     private var process: Process?

@@ -169,7 +169,7 @@ final class Store {
     func clearSimilar() { similarTo = nil; Task { await reset() } }
 
     var statusLine: String {
-        if let s = similarTo { return "Parecidas com \(s.filename ?? "esta foto")" }
+        if let s = similarTo { return "Parecidas com \(s.filename ?? "este arquivo")" }
         if refreshing && !query.isEmpty { return "Procurando…" }
         if !query.isEmpty { return "\(fmt(total)) encontradas para “\(query)”" }
         if folder != nil || year != nil { return "\(fmt(total)) fotografias" }
@@ -210,7 +210,7 @@ final class Store {
             try? await Task.sleep(for: .milliseconds(800))
             st = try? await api.get("api/reindex")
             if let s = st, s.fase == "indexando", let t = s.total, t > 0 {
-                show("Lendo fotos novas: \(s.feitas ?? 0) de \(t)", hold: true)
+                show("Lendo arquivos novos: \(s.feitas ?? 0) de \(t)", hold: true)
             }
         }
         reindexing = false
