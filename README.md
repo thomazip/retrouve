@@ -92,3 +92,7 @@ Apagar essa pasta só apaga o índice; as fotos continuam intactas. O modelo Sig
 - Local inferido (fotos sem GPS herdam o local de fotos do celular no mesmo dia)
 - Coleção **"Pessoal"** separada, com o Fotos da Apple (desligada por padrão, sem prints)
 - Arquivo e backup 3-2-1 com HD externo
+
+## Licença
+
+Código sob a licença [MIT](LICENSE). As fontes e as pinturas incluídas têm licenças próprias e não fazem parte dela.
