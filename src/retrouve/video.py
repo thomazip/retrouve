@@ -1,7 +1,8 @@
 """Vídeos, via ffmpeg: dados, momentos para a busca, capa e cópia em MP4. O original só é lido."""
-import io, json, subprocess
+import io, re, subprocess
 from pathlib import Path
 
+from imageio_ffmpeg import get_ffmpeg_exe   # ffmpeg próprio, dentro do .venv: não depende do que há no Mac
 from PIL import Image
 
 from .config import VIDEO_EXTENSIONS, VIDEOS
@@ -17,23 +18,27 @@ def is_video(p) -> bool:
     return Path(p).suffix.lower() in VIDEO_EXTENSIONS
 
 
-def _run(cmd: list[str]) -> bytes:
-    r = subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL)
+def _run(args: list[str], limit: int) -> bytes:
+    # limit (segundos): um ffmpeg preso não pode parar a atualização do índice
+    r = subprocess.run([get_ffmpeg_exe(), "-v", "error", *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=limit)
     if r.returncode:
         raise ValueError((r.stderr.decode(errors="replace").strip().splitlines() or ["falha do ffmpeg"])[-1])
     return r.stdout
 
 
 def probe(p: Path) -> dict:
-    d = json.loads(_run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                         "stream=codec_name,duration:format=duration", "-of", "json", str(p)]))
-    if not d.get("streams"):
-        raise ValueError("sem imagem de vídeo")
-    s = d["streams"][0]
-    dur = float(d.get("format", {}).get("duration") or s.get("duration") or 0)
-    if dur <= 0:
+    """Codec e duração, lidos do resumo que o ffmpeg mostra do arquivo."""
+    r = subprocess.run([get_ffmpeg_exe(), "-hide_banner", "-i", str(p)], capture_output=True,
+                       stdin=subprocess.DEVNULL, timeout=60)
+    text = r.stderr.decode(errors="replace")
+    codec = re.search(r"Stream #0.*?: Video: (\w+)", text)
+    dur = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", text)
+    if not codec:
+        raise ValueError("sem imagem de vídeo ou arquivo corrompido")
+    seconds = int(dur[1]) * 3600 + int(dur[2]) * 60 + float(dur[3]) if dur else 0
+    if seconds <= 0:
         raise ValueError("vídeo sem duração")
-    return {"codec": s.get("codec_name"), "duration": dur}
+    return {"codec": codec[1], "duration": seconds}
 
 
 def moments(duration: float) -> list[float]:
@@ -43,8 +48,8 @@ def moments(duration: float) -> list[float]:
 
 
 def frame(p: Path, t: float) -> Image.Image | None:
-    data = _run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(p), "-map", "0:v:0", "-frames:v", "1",
-                 "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p", "-strict", "unofficial", "-"])
+    data = _run(["-ss", str(t), "-i", str(p), "-map", "0:v:0", "-frames:v", "1",
+                 "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p", "-strict", "unofficial", "-"], 120)
     return Image.open(io.BytesIO(data)).convert("RGB") if data else None
 
 
@@ -56,10 +61,10 @@ def make_copy(p: Path, dest: Path) -> None:
     """Cópia em MP4 (H.264, até 1920 px) só para assistir."""
     tmp = dest.with_suffix(".parcial.mp4")
     try:
-        _run(["ffmpeg", "-v", "error", "-y", "-i", str(p), "-map", "0:v:0", "-map", "0:a:0?",
+        _run(["-y", "-i", str(p), "-map", "0:v:0", "-map", "0:a:0?",
               "-vf", "scale='trunc(iw*min(1,1920/max(iw,ih))/2)*2':'trunc(ih*min(1,1920/max(iw,ih))/2)*2'",
               "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-              "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(tmp)])
+              "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(tmp)], 3 * 3600)
         tmp.replace(dest)
     finally:
         tmp.unlink(missing_ok=True)

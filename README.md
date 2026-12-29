@@ -14,7 +14,7 @@ App pessoal para **ver e buscar** as minhas fotos de fotografia em segundos, com
   - um embedding **SigLIP 2** (`google/siglip2-base-patch16-256`), que permite buscar por texto em português;
   - um hash do arquivo, para marcar cópias idênticas.
 - RAW (`.ARW`, `.CR3`) é lido pela prévia JPEG embutida no próprio arquivo.
-- **Vídeos** (`.mp4`, `.mov`, `.m4v`, `.avi`, `.mkv`, `.mts`, `.m2ts`, `.3gp`), via **ffmpeg**: lê de 3 a 16 momentos de cada um, então a busca acha o vídeo por qualquer cena dele. A capa é o momento mais representativo. Formatos que o Mac não toca direto (AVI, MKV…) ganham uma cópia em MP4 na pasta do índice; o original não muda.
+- **Vídeos** (`.mp4`, `.mov`, `.m4v`, `.avi`, `.mkv`, `.mts`, `.m2ts`, `.3gp`), via **ffmpeg** (vem junto, pelo pacote `imageio-ffmpeg`): lê de 3 a 16 momentos de cada um, então a busca acha o vídeo por qualquer cena dele. A capa é o momento mais representativo. Formatos que o Mac não toca direto (AVI, MKV…) ganham uma cópia em MP4 na pasta do índice; o original não muda.
 - A interface mostra a grade de fotos, filtra por pasta e ano, abre a foto com os detalhes e acha **fotos parecidas**.
 
 ## Como usar
